@@ -43,6 +43,7 @@ const mockStoreState = {
     mockStoreState.compiledPdfProjectId = projectId;
     mockStoreState.lastCompileContentHash = contentHash;
   }),
+  setCompiledSynctex: vi.fn(),
   revokeCompiledPdf: vi.fn(),
   setResolvingPackage: vi.fn(),
   setEngineProgress: vi.fn(),

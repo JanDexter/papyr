@@ -421,6 +421,11 @@ export const webApi: PapyrApi = {
     return bytesToBase64(bytes);
   },
 
+  async readSynctex(projectId: string): Promise<string | null> {
+    const state = useAppStore.getState();
+    return state.compiledSynctexProjectId === projectId ? state.compiledSynctex : null;
+  },
+
   async cleanTexAux(projectId: string): Promise<string[]> {
     // Clear cached auxiliary files for this project in browser IndexedDB (#2).
     const cache = new IndexedDBAuxFileCache();

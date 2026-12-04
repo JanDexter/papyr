@@ -26,6 +26,7 @@ import { EngineStatusIndicator } from '../latex/EngineStatusIndicator';
 import { CompileLogPanel } from '../latex/CompileLogPanel';
 import { PreviewPlaceholder } from '../latex/PreviewPlaceholder';
 import { publishCompiledPdf } from '../latex/nativePdf';
+import { matchProjectFile, useSyncTex } from '../latex/useSyncTex';
 import { ShareDialog } from '../share/ShareDialog';
 import { SecureShareDialog } from '../share/SecureShareDialog';
 import { capabilityKind, useSecureLinkStore } from '../../p2p/linkStore';
@@ -235,6 +236,8 @@ export function LaTeXView() {
   const editorPaneRef = useRef<HTMLDivElement>(null);
   const previewPaneRef = useRef<HTMLDivElement>(null);
   const pdfViewerRef = useRef<CompiledPDFViewerHandle>(null);
+  const syncTex = useSyncTex(activeTexProject?.id ?? null);
+  const forwardSearchRef = useRef<() => void>(() => {});
 
   const editorRef    = useRef<HTMLDivElement>(null);
   const viewRef      = useRef<EditorView | null>(null);
@@ -553,6 +556,44 @@ export function LaTeXView() {
   // Clean compile: discard aux files and run a full recompilation
   const handleCleanCompile = useCallback(() => runCompile(true), [runCompile]);
 
+  // Forward search (Source -> PDF) via Rust papyr-core SyncTeX WASM (#2).
+  const handleForwardSearch = useCallback(() => {
+    const view = viewRef.current;
+    if (!view || !syncTex.available) return;
+    const cursorLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    const hit = syncTex.forwardSearch(activeFileRef.current, cursorLine);
+    if (!hit) return;
+    if (useAppStore.getState().centerMode === 'editor') {
+      useAppStore.getState().setCenterMode('split');
+    }
+    pdfViewerRef.current?.scrollToLocation(hit);
+  }, [syncTex]);
+  forwardSearchRef.current = handleForwardSearch;
+
+  // Inverse search (PDF -> Source) via Rust papyr-core SyncTeX WASM (#2).
+  const projectFileListRef = useRef(projectFileList);
+  projectFileListRef.current = projectFileList;
+  const handleInverseSearch = useCallback(async (page: number, xPt: number, yPt: number) => {
+    const hit = syncTex.inverseSearch(page, xPt, yPt);
+    if (!hit) return;
+    const targetFile = matchProjectFile(hit.file, projectFileListRef.current);
+    if (targetFile && targetFile !== activeFileRef.current) {
+      await switchFile(targetFile);
+    }
+    if (useAppStore.getState().centerMode === 'pdf') {
+      useAppStore.getState().setCenterMode('split');
+    }
+    const view = viewRef.current;
+    if (!view) return;
+    const clampedLine = Math.max(1, Math.min(hit.line, view.state.doc.lines));
+    const lineInfo = view.state.doc.line(clampedLine);
+    view.dispatch({
+      selection: { anchor: lineInfo.from },
+      effects: EditorView.scrollIntoView(lineInfo.from, { y: 'center' }),
+    });
+    view.focus();
+  }, [syncTex]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!editorRef.current || viewRef.current) return;
 
@@ -579,6 +620,13 @@ export function LaTeXView() {
         visualCompartmentRef.current.of([]),
         readOnlyCompartmentRef.current.of([]),
         keymap.of([
+          {
+            key: 'Mod-Shift-j',
+            run: () => {
+              forwardSearchRef.current();
+              return true;
+            },
+          },
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
@@ -1151,6 +1199,22 @@ export function LaTeXView() {
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>fit_screen</span>
             </button>
             <button
+              data-testid="synctex-forward-btn"
+              onClick={handleForwardSearch}
+              disabled={!syncTex.available || !canOpenPdf}
+              title={syncTex.available && canOpenPdf
+                ? 'Jump to cursor in PDF (Ctrl+Shift+J)'
+                : 'SyncTeX forward search unavailable for this build'}
+              style={{
+                padding: '3px 6px', marginLeft: 4, border: 'var(--ghost-border)', borderRadius: 'var(--r-sm)',
+                cursor: syncTex.available && canOpenPdf ? 'pointer' : 'not-allowed',
+                background: 'transparent', color: 'var(--secondary)', display: 'flex', alignItems: 'center',
+                opacity: syncTex.available && canOpenPdf ? 1 : 0.45,
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>my_location</span>
+            </button>
+            <button
               onClick={handleDownloadPdf}
               disabled={!canOpenPdf}
               title={canOpenPdf
@@ -1247,6 +1311,7 @@ export function LaTeXView() {
                 // A failed compile leaves the previous PDF in place. Say so,
                 // rather than let an old build pass for the current source.
                 showingLastGoodBuild={compileAttempted && !isCompiling && realErrors.length > 0}
+                onInverseSearch={syncTex.available ? handleInverseSearch : undefined}
               >
                 <PreviewPlaceholder
                   // While the in-browser engine is starting or has failed,

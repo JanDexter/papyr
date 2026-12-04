@@ -113,6 +113,19 @@ function failure(message: string, log = ''): EngineCompileResult {
 }
 
 const AUX_EXTENSIONS = ['.aux', '.bbl', '.toc', '.lof', '.lot', '.out', '.nav', '.snm', '.blg'];
+const SYNCTEX_EXTENSIONS = ['.synctex', '.synctex.gz'];
+
+/** Decompresses gzipped bytes using the standard Web Streams API when available. */
+async function gunzipToString(bytes: Uint8Array): Promise<string | null> {
+  if (typeof DecompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const text = await new Response(stream).text();
+    return text;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Compile `request` with the engine behind `engine`.
@@ -182,9 +195,27 @@ export async function compileWithEngine(
   }
 
   const stem = request.rootFile.replace(/\.tex$/, '');
-  const read = await engine.call({ cmd: 'papyr:readfiles', paths: AUX_EXTENSIONS.map((e) => stem + e) });
+  const read = await engine.call({
+    cmd: 'papyr:readfiles',
+    paths: [...AUX_EXTENSIONS, ...SYNCTEX_EXTENSIONS].map((e) => stem + e),
+  });
   const auxFiles = new Map<string, Uint8Array>();
   for (const f of read.files ?? []) if (f.path) auxFiles.set(f.path, f.data);
+
+  // Extract SyncTeX data if the engine produced a .synctex or .synctex.gz file
+  // and keep it out of the auxiliary file cache (#2).
+  let synctex: string | null = null;
+  const rawSynctex = auxFiles.get(stem + '.synctex');
+  const rawSynctexGz = auxFiles.get(stem + '.synctex.gz');
+  auxFiles.delete(stem + '.synctex');
+  auxFiles.delete(stem + '.synctex.gz');
+  if (ok) {
+    if (rawSynctex) {
+      synctex = new TextDecoder().decode(rawSynctex);
+    } else if (rawSynctexGz) {
+      synctex = await gunzipToString(rawSynctexGz);
+    }
+  }
 
   const fetchedReply = await engine.call({ cmd: 'papyr:fetched' });
   const fetched = (fetchedReply.files ?? [])
@@ -211,7 +242,10 @@ export async function compileWithEngine(
     pdf = null;
   }
 
-  return { pdf, log, errors, auxFiles, fetched, passes, crashed: !ok && lastStatus === ENGINE_CRASHED };
+  return {
+    pdf, log, errors, auxFiles, synctex, fetched, passes,
+    crashed: !ok && lastStatus === ENGINE_CRASHED,
+  };
 }
 
 /**

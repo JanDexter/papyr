@@ -1339,6 +1339,19 @@ body.is-resizing-row { cursor: row-resize; }
   background: #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
+@keyframes synctex-pulse {
+  0% { opacity: 0.95; }
+  70% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+.compiled-pdf-synctex-highlight {
+  background: rgba(255, 200, 0, 0.35);
+  border: 2px solid rgba(217, 130, 0, 0.85);
+  border-radius: 3px;
+  box-sizing: border-box;
+  z-index: 5;
+  animation: synctex-pulse 1.6s ease-out forwards;
+}
 /* Notes laid over the pages: a compile or load in progress, or pages that
    are from an earlier build. Over the PDF, not instead of it. */
 .compiled-pdf-note {

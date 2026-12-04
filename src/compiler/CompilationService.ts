@@ -217,6 +217,7 @@ export class CompilationServiceImpl implements ICompilationService {
 
         // Update store
         store.setCompiledPdf(blobUrl, request.projectId, contentHash);
+        store.setCompiledSynctex?.(result.synctex ?? null, request.projectId);
       }
 
       // Store the raw log output for the log panel

@@ -278,7 +278,13 @@ async function handleCompile(request: CompileRequest): Promise<void> {
     }
     send({
       type: 'compile:done',
-      result: { pdf: result.pdf, log: result.log, errors: result.errors, auxFiles: result.auxFiles },
+      result: {
+        pdf: result.pdf,
+        log: result.log,
+        errors: result.errors,
+        auxFiles: result.auxFiles,
+        synctex: result.synctex ?? null,
+      },
     });
   } catch (error) {
     // A timed-out engine is still busy inside pdfTeX and cannot be

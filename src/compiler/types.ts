@@ -73,6 +73,8 @@ export interface WorkerCompileResult {
   errors: CompileError[];
   /** Auxiliary files produced by the compilation (e.g. .aux, .toc). */
   auxFiles: Map<string, Uint8Array>;
+  /** Uncompressed SyncTeX map text when produced by the TeX engine (#2). */
+  synctex?: string | null;
 }
 
 // ---------------------------------------------------------------------------

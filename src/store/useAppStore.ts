@@ -116,7 +116,10 @@ interface AppState {
   compiledPdfBlobUrl: string | null;
   compiledPdfProjectId: string | null;
   lastCompileContentHash: string | null;
+  compiledSynctex: string | null;
+  compiledSynctexProjectId: string | null;
   setCompiledPdf: (blobUrl: string | null, projectId: string, contentHash: string) => void;
+  setCompiledSynctex: (data: string | null, projectId: string | null) => void;
   revokeCompiledPdf: () => void;
   resolvingPackage: string | null;
   setResolvingPackage: (name: string | null) => void;
@@ -468,15 +471,26 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   compiledPdfBlobUrl: null,
   compiledPdfProjectId: null,
   lastCompileContentHash: null,
+  compiledSynctex: null,
+  compiledSynctexProjectId: null,
   setCompiledPdf: (blobUrl, projectId, contentHash) => {
     const prev = get().compiledPdfBlobUrl;
     if (prev) URL.revokeObjectURL(prev);
     set({ compiledPdfBlobUrl: blobUrl, compiledPdfProjectId: projectId, lastCompileContentHash: contentHash });
   },
+  setCompiledSynctex: (data, projectId) => {
+    set({ compiledSynctex: data, compiledSynctexProjectId: data ? projectId : null });
+  },
   revokeCompiledPdf: () => {
     const prev = get().compiledPdfBlobUrl;
     if (prev) URL.revokeObjectURL(prev);
-    set({ compiledPdfBlobUrl: null, compiledPdfProjectId: null, lastCompileContentHash: null });
+    set({
+      compiledPdfBlobUrl: null,
+      compiledPdfProjectId: null,
+      lastCompileContentHash: null,
+      compiledSynctex: null,
+      compiledSynctexProjectId: null,
+    });
   },
   resolvingPackage: null,
   setResolvingPackage: (resolvingPackage) => set({ resolvingPackage }),

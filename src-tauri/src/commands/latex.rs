@@ -342,8 +342,9 @@ pub fn compile_latex(
 /// Extensions pdflatex and bibtex leave beside the root file. Removing them
 /// forces the next compile to rebuild cross-references, the table of
 /// contents and the bibliography from nothing.
-const AUX_EXTENSIONS: [&str; 10] = [
+const AUX_EXTENSIONS: [&str; 12] = [
     "aux", "bbl", "blg", "toc", "out", "lof", "lot", "fls", "fdb_latexmk", "log",
+    "synctex", "synctex.gz",
 ];
 
 /// pdflatex's arguments for one pass.
@@ -353,8 +354,17 @@ const AUX_EXTENSIONS: [&str; 10] = [
 /// default is restricted shell escape, which still runs a list of programs
 /// on request from the document. Compiling someone else's chapter must not
 /// let them run programs on this machine.
-fn pdflatex_args(root: &str) -> [&str; 4] {
-    ["-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", root]
+///
+/// `-synctex=-1` writes the uncompressed `.synctex` file expected by
+/// `papyr_core::synctex` so forward and inverse search work without gzip (#2).
+fn pdflatex_args(root: &str) -> [&str; 5] {
+    [
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-no-shell-escape",
+        "-synctex=-1",
+        root,
+    ]
 }
 
 /// The root file's name without its `.tex`, which is what pdflatex names
@@ -371,6 +381,12 @@ fn root_stem(root: &str) -> &str {
 /// every caller having sanitised the name (#21).
 fn compiled_pdf_path(dir: &std::path::Path, root: &str) -> Result<PathBuf, String> {
     safe_file_path(dir, &format!("{}.pdf", root_stem(root)))
+}
+
+/// Where pdflatex writes the project's uncompressed SyncTeX map:
+/// `<dir>/<root stem>.synctex`.
+fn synctex_path(dir: &std::path::Path, root: &str) -> Result<PathBuf, String> {
+    safe_file_path(dir, &format!("{}.synctex", root_stem(root)))
 }
 
 /// True when `path` is a regular file that really lives in `dir`.
@@ -400,6 +416,17 @@ fn read_compiled_pdf_in(dir: &std::path::Path, root: &str) -> Result<String, Str
     }
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Reads the uncompressed `.synctex` text alongside the compiled PDF, or
+/// returns `Ok(None)` when the build did not produce one (#2).
+fn read_synctex_in(dir: &std::path::Path, root: &str) -> Result<Option<String>, String> {
+    let path = synctex_path(dir, root)?;
+    if !is_plain_file_in(dir, &path) {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 /// Deletes the root stem's auxiliary files from `dir` and returns the names
@@ -441,6 +468,22 @@ pub fn read_compiled_pdf(
     read_compiled_pdf_in(&dir, &root)
 }
 
+/// Returns the project's uncompressed SyncTeX map text, or `None` if no
+/// `.synctex` file exists beside the compiled PDF (#2).
+#[tauri::command]
+pub fn read_synctex(
+    project_id: String,
+    state: State<DbState>,
+    app: AppHandle,
+) -> Result<Option<String>, String> {
+    let dir = project_dir(&app, &project_id)?;
+    let root = {
+        let conn = state.0.lock().map_err(|e| e.to_string())?;
+        root_file_of(&conn, &project_id)
+    };
+    read_synctex_in(&dir, &root)
+}
+
 /// Removes the auxiliary files pdflatex and bibtex left beside the root file,
 /// so the next compile starts from nothing (#83).
 ///
@@ -470,6 +513,7 @@ mod tests {
     fn pdflatex_never_allows_shell_escape() {
         let args = pdflatex_args("main.tex");
         assert!(args.contains(&"-no-shell-escape"));
+        assert!(args.contains(&"-synctex=-1"));
         assert!(!args.iter().any(|a| *a == "-shell-escape" || a.starts_with("-shell-restricted")));
         // The file name comes last, after every option.
         assert_eq!(args.last(), Some(&"main.tex"));
@@ -681,6 +725,31 @@ mod tests {
         std::fs::write(s.project.join("main.aux"), "aux").unwrap();
         assert_eq!(clean_aux_files_in(&s.project, "main.tex").unwrap(), vec!["main.aux".to_string()]);
         assert!(s.project.join("main.out").is_dir());
+    }
+
+    #[test]
+    fn reads_synctex_for_the_configured_root_file() {
+        let s = Scratch::new();
+        std::fs::write(s.project.join("thesis.synctex"), "SyncTeX Version:1\nContent:\n").unwrap();
+        assert_eq!(
+            read_synctex_in(&s.project, "thesis.tex").unwrap().as_deref(),
+            Some("SyncTeX Version:1\nContent:\n")
+        );
+    }
+
+    #[test]
+    fn read_synctex_returns_none_when_missing() {
+        let s = Scratch::new();
+        assert_eq!(read_synctex_in(&s.project, "main.tex").unwrap(), None);
+    }
+
+    #[test]
+    fn read_synctex_rejects_hostile_root_file() {
+        let s = Scratch::new();
+        std::fs::write(s.outer.join("secret.synctex"), "secret").unwrap();
+        for root in ["../secret.tex", r"..\secret.tex", "sub/../../secret.tex"] {
+            assert!(read_synctex_in(&s.project, root).is_err(), "{root} was accepted");
+        }
     }
 
     // ── Warnings are not failures (#83) ──────────────────────────────────

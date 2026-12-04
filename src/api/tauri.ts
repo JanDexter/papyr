@@ -138,6 +138,7 @@ export const tauriApi: PapyrApi = {
     return compileLatexWasm(projectId);
   },
   readCompiledPdf: (projectId) => invoke<string>('read_compiled_pdf', { projectId }),
+  readSynctex: (projectId) => invoke<string | null>('read_synctex', { projectId }),
   cleanTexAux: (projectId) => invoke<string[]>('clean_tex_aux', { projectId }),
 
   aiComplete: (params) => invoke<string>('ai_complete', { ...params }),

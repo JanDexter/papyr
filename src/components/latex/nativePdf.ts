@@ -51,5 +51,10 @@ export async function publishCompiledPdf(projectId: string): Promise<void> {
   const bytes = base64ToBytes(await api.readCompiledPdf(projectId));
   const hash = await hashBytes(bytes);
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  useAppStore.getState().setCompiledPdf(url, projectId, hash);
+  const store = useAppStore.getState();
+  store.setCompiledPdf(url, projectId, hash);
+  // Load SyncTeX data alongside the compiled PDF when available (#2).
+  // Best-effort: an older compile or missing .synctex must never block preview.
+  const synctex = await api.readSynctex?.(projectId).catch(() => null) ?? null;
+  store.setCompiledSynctex?.(synctex, projectId);
 }

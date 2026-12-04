@@ -22,6 +22,7 @@ interface Script {
   /** Status for a given 1-based pass; default 0. */
   status?: (pass: number) => number;
   blg?: string;
+  synctex?: string;
   fetched?: Array<{ name: string; data: Uint8Array }>;
 }
 
@@ -47,6 +48,7 @@ function fakeEngine(script: Script) {
           for (const p of msg.paths as string[]) {
             if (p === 'main.aux') files.push({ path: p, data: new TextEncoder().encode('aux') });
             if (p === 'main.blg' && script.blg) files.push({ path: p, data: new TextEncoder().encode(script.blg) });
+            if (p === 'main.synctex' && script.synctex) files.push({ path: p, data: new TextEncoder().encode(script.synctex) });
           }
           return { result: 'ok', files };
         }
@@ -128,10 +130,11 @@ describe('compileWithEngine — passes', () => {
 });
 
 describe('compileWithEngine — what it reports', () => {
-  it('returns the aux files for the cache but keeps the .blg out of them', async () => {
-    const e = fakeEngine({ logs: ['clean'], blg: 'This is BibTeX' });
+  it('returns the aux files for the cache but keeps the .blg and .synctex out of them', async () => {
+    const e = fakeEngine({ logs: ['clean'], blg: 'This is BibTeX', synctex: 'SyncTeX Version:1\nContent:\n' });
     const r = await compileWithEngine(e.channel, request({ 'main.tex': WITH_BIB }), opts());
     expect([...r.auxFiles.keys()]).toEqual(['main.aux']);
+    expect(r.synctex).toBe('SyncTeX Version:1\nContent:\n');
   });
 
   it('appends BibTeX\'s log to the TeX log and surfaces its complaints', async () => {

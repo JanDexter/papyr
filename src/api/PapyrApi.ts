@@ -64,9 +64,14 @@ export interface PapyrApi {
    */
   readCompiledPdf(projectId: string): Promise<string>;
   /**
+   * Uncompressed SyncTeX map text for the project's latest build, or null when
+   * unavailable (#2). Resolved from the project's root file on desktop and from
+   * the active compile state in the browser.
+   */
+  readSynctex?(projectId: string): Promise<string | null>;
+  /**
    * Deletes the root file's auxiliary files (.aux, .bbl, .toc, ...) from the
-   * project directory and resolves to the names removed (#83). Desktop only;
-   * rejects in the web build, where nothing is compiled on disk.
+   * project directory and resolves to the names removed (#83).
    */
   cleanTexAux(projectId: string): Promise<string[]>;
 

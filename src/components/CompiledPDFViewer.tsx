@@ -10,9 +10,12 @@ import { useAppStore, PREVIEW_ZOOM_RANGE } from '../store/useAppStore';
 import { PDFJS_SAFE_OPTIONS, closePdf } from '../lib/pdfjsOptions';
 import {
   CSS_PX_PER_PT, PAGE_GAP, PREVIEW_PADDING,
-  anchorForScroll, canvasOutputScale, fitWidthZoom, pageAtScroll, pageCssSize, scrollForAnchor,
+  anchorForScroll, canvasOutputScale, fitWidthZoom, pageAtScroll, pageCssSize, pageTops, scrollForAnchor,
   type PageSize, type ScrollAnchor,
 } from './latex/previewGeometry';
+import {
+  clientPointToPdfPoint, pdfRectToCssBox,
+} from './latex/useSyncTex';
 import {
   createRenderSurface, getLocalRenderProfile, presentRenderSurface,
 } from '../lib/pdfRenderConfig';
@@ -46,13 +49,27 @@ const WHEEL_ZOOM_FACTOR = 1.1;
 
 const TOP_OF_DOCUMENT: ScrollAnchor = { page: 0, fraction: 0, lead: PREVIEW_PADDING };
 
-/** Lets the LaTeX view ask for a refit when its layout changes. */
+/** Target rectangle in PDF points for SyncTeX forward search (#2). */
+export interface SyncTexLocation {
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Lets the LaTeX view ask for a refit or forward-search jump. */
 export interface CompiledPDFViewerHandle {
   /**
    * Sets the zoom so the widest page spans the pane. Returns false when
    * there is nothing to fit or the pane is hidden.
    */
   fitToWidth(): boolean;
+  /**
+   * Scrolls to a 1-based page and PDF-point location and briefly pulses a
+   * highlight box there (#2). Returns false if no matching page is loaded.
+   */
+  scrollToLocation(location: SyncTexLocation): boolean;
 }
 
 export interface CompiledPDFViewerProps {
@@ -65,6 +82,11 @@ export interface CompiledPDFViewerProps {
    * as current.
    */
   showingLastGoodBuild?: boolean;
+  /**
+   * Called on double-click or Ctrl/Cmd+click on a PDF page with the 1-based
+   * page number and click position in PDF points (top-left origin) (#2).
+   */
+  onInverseSearch?: (page: number, xPt: number, yPt: number) => void;
 }
 
 /** The document on screen: its URL and every page's size in points. */
@@ -116,7 +138,9 @@ const renderKey = (version: number, zoom: number) => `${version}@${zoom}`;
  * - The reading position is kept as page + fraction across zoom changes
  *   and recompiles.
  */
-export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false }: CompiledPDFViewerProps) {
+export function CompiledPDFViewer({
+  children, ref, showingLastGoodBuild = false, onInverseSearch,
+}: CompiledPDFViewerProps) {
   const storedPdfBlobUrl = useAppStore(s => s.compiledPdfBlobUrl);
   const compiledPdfProjectId = useAppStore(s => s.compiledPdfProjectId);
   const activeProjectId = useAppStore(s => s.activeTexProject?.id ?? null);
@@ -132,6 +156,9 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
   const [isLoading, setIsLoading] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [syncFlash, setSyncFlash] = useState<(SyncTexLocation & { token: number }) | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashSeqRef = useRef(0);
   /**
    * The zoom the canvases are drawn at. It trails `previewZoom`, which
    * sizes the page boxes, by the debounce above.
@@ -141,6 +168,7 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageElsRef = useRef(new Map<number, HTMLDivElement>());
+  const canvasHostsRef = useRef(new Map<number, HTMLDivElement>());
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   /** Bumped whenever the PDF to show changes, so a load that finishes after
    * it was superseded (or after the project changed) does not put its pages
@@ -188,7 +216,7 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
   const resetRenders = useCallback(() => {
     for (const entry of rendersRef.current.values()) abandonRender(entry);
     rendersRef.current.clear();
-    for (const el of pageElsRef.current.values()) el.replaceChildren();
+    for (const el of canvasHostsRef.current.values()) el.replaceChildren();
   }, [abandonRender]);
 
   /**
@@ -261,7 +289,7 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
           await task.promise;
           if (owned.token !== token) return;
 
-          const host = pageElsRef.current.get(index);
+          const host = canvasHostsRef.current.get(index);
           if (host && nearRef.current.has(index)) {
             const displayCanvas = presentRenderSurface(surface, '100%', '100%');
             host.replaceChildren(displayCanvas);
@@ -365,6 +393,7 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
     const renders = rendersRef.current;
     return () => {
       loadSeqRef.current++;
+      if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
       for (const entry of renders.values()) {
         entry.token = null;
         try { entry.task?.cancel(); } catch { /* ignore */ }
@@ -390,7 +419,34 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
     return true;
   }, []);
 
-  useImperativeHandle(ref, () => ({ fitToWidth }), [fitToWidth]);
+  const scrollToLocation = useCallback((location: SyncTexLocation): boolean => {
+    const el = scrollRef.current;
+    const current = loadedRef.current;
+    if (!el || !current) return false;
+    const pageIndex = location.page - 1;
+    if (pageIndex < 0 || pageIndex >= current.pages.length) return false;
+
+    const zoom = previewZoomRef.current;
+    const scale = (zoom / 100) * CSS_PX_PER_PT;
+    const tops = pageTops(current.pages, zoom);
+    const targetTop = tops[pageIndex] + Math.max(0, location.y) * scale;
+    const nextScrollTop = Math.max(0, Math.round(targetTop - (el.clientHeight || 0) / 3));
+
+    el.scrollTop = nextScrollTop;
+    anchorRef.current = anchorForScroll(nextScrollTop, current.pages, zoom);
+    setCurrentPage(location.page);
+
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+    const token = ++flashSeqRef.current;
+    setSyncFlash({ ...location, token });
+    flashTimerRef.current = setTimeout(() => {
+      setSyncFlash(prev => (prev?.token === token ? null : prev));
+      flashTimerRef.current = null;
+    }, 1600);
+    return true;
+  }, []);
+
+  useImperativeHandle(ref, () => ({ fitToWidth, scrollToLocation }), [fitToWidth, scrollToLocation]);
 
   // Refit when the pane itself changes width. The LaTeX view already asks
   // for a refit on window resize, layout-mode changes and the end of a
@@ -517,7 +573,7 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
           const render = rendersRef.current.get(index);
           if (render) abandonRender(render);
           rendersRef.current.delete(index);
-          pageElsRef.current.get(index)?.replaceChildren();
+          canvasHostsRef.current.get(index)?.replaceChildren();
         }
       }
       pump();
@@ -644,6 +700,16 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
         >
           {pages.map((size, index) => {
             const css = pageCssSize(size, previewZoom);
+            const flashBox = syncFlash && syncFlash.page === index + 1
+              ? pdfRectToCssBox(syncFlash, previewZoom)
+              : null;
+            const handlePageSyncClick = (e: React.MouseEvent<HTMLDivElement>) => {
+              if (!onInverseSearch) return;
+              const pt = clientPointToPdfPoint(
+                e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), previewZoomRef.current,
+              );
+              onInverseSearch(index + 1, pt.x, pt.y);
+            };
             return (
               <div
                 key={index}
@@ -653,7 +719,16 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
                 }}
                 className="compiled-pdf-page"
                 data-page-number={index + 1}
+                onDoubleClick={onInverseSearch ? handlePageSyncClick : undefined}
+                onClick={onInverseSearch ? (e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    handlePageSyncClick(e);
+                  }
+                } : undefined}
+                title={onInverseSearch ? 'Double-click or Ctrl+click to jump to LaTeX source' : undefined}
                 style={{
+                  position: 'relative',
                   width: css.width,
                   height: css.height,
                   marginTop: 0,
@@ -662,7 +737,31 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
                   marginLeft: 'auto',
                   overflow: 'hidden',
                 }}
-              />
+              >
+                <div
+                  ref={el => {
+                    if (el) canvasHostsRef.current.set(index, el);
+                    else canvasHostsRef.current.delete(index);
+                  }}
+                  className="compiled-pdf-page-canvas"
+                  style={{ width: '100%', height: '100%' }}
+                />
+                {flashBox && (
+                  <div
+                    key={syncFlash!.token}
+                    data-testid="synctex-highlight"
+                    className="compiled-pdf-synctex-highlight"
+                    style={{
+                      position: 'absolute',
+                      left: flashBox.left,
+                      top: flashBox.top,
+                      width: flashBox.width,
+                      height: flashBox.height,
+                      pointerEvents: 'none',
+                    }}
+                  />
+                )}
+              </div>
             );
           })}
         </div>

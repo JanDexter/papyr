@@ -49,6 +49,7 @@ pub fn run() {
             commands::latex::save_tex_file,
             commands::latex::compile_latex,
             commands::latex::read_compiled_pdf,
+            commands::latex::read_synctex,
             commands::latex::clean_tex_aux,
             commands::latex::list_tex_files,
             commands::latex::create_tex_file,
