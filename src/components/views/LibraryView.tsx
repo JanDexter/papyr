@@ -1,0 +1,333 @@
+import React, { Suspense, useEffect, useState } from 'react';
+import type { MouseEvent } from 'react';
+import { useAppStore } from '../../store/useAppStore';
+import { matchesQuery } from '../../lib/search';
+import { pickAndImportPdfs } from '../../lib/pickPdfs';
+import type { PdfSelectionInfo } from '../PDFJSViewer';
+
+const PDFJSViewer = React.lazy(() =>
+  import('../PDFJSViewer').then(m => ({ default: m.PDFJSViewer }))
+);
+
+const FILTER_TABS = ['All Types', 'PDFs', 'Web Articles', 'Scans'];
+
+export function LibraryView() {
+  const { activeDocument, setActiveDocument, documents, importPdf, highlights, collabToken, uploadDocumentBlob, parseDocumentMetadata, searchQuery } = useAppStore();
+  const [filter, setFilter] = useState('All Types');
+  const [pdfSelection, setPdfSelection] = useState<PdfSelectionInfo | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [numPages, setNumPages] = useState(1);
+  const [syncingDocId, setSyncingDocId] = useState<string | null>(null);
+  const [parsingDocId, setParsingDocId] = useState<string | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [pdfZoom, setPdfZoom] = useState(100);
+
+  // Reset to page 1 and drop any pending selection when switching documents
+  // — otherwise a doc with fewer pages than the last one could be left on
+  // an out-of-range page.
+  useEffect(() => {
+    setCurrentPage(1);
+    setNumPages(1);
+    setPdfSelection(null);
+  }, [activeDocument?.id]);
+
+  const handleSyncDoc = async (e: MouseEvent, docId: string) => {
+    e.stopPropagation();
+    setSyncingDocId(docId);
+    try {
+      await uploadDocumentBlob(docId);
+    } catch (err) {
+      console.error('Blob upload failed:', err);
+    } finally {
+      setSyncingDocId(null);
+    }
+  };
+
+  const handleParseDoc = async (e: MouseEvent, docId: string) => {
+    e.stopPropagation();
+    setParsingDocId(docId);
+    setParseError(null);
+    try {
+      await parseDocumentMetadata(docId);
+    } catch (err) {
+      console.error('Metadata parse failed:', err);
+      setParseError(String(err));
+    } finally {
+      setParsingDocId(null);
+    }
+  };
+
+  const openFilePicker = () => pickAndImportPdfs(importPdf);
+
+  const docs = documents.filter(d => matchesQuery(searchQuery, d.title, d.author, d.year));
+
+  const pageHighlights = highlights.filter(
+    h => h.docId === (activeDocument as any)?.id && h.page === currentPage
+  );
+
+  if (!activeDocument) {
+    return (
+      <div className="canvas-content" style={{ flexDirection: 'row', overflow: 'hidden' }}>
+        <div className="library-view" style={{ flex: 1, overflowY: 'auto' }}>
+          <header style={{ marginBottom: 40 }}>
+            <h1 className="page-title" style={{ fontSize: '2.5rem' }}>Library Archive</h1>
+            <p className="page-subtitle" style={{ fontSize: 16 }}>Upload PDF documents to start building your research library.</p>
+          </header>
+
+          {docs.length > 0 && (
+            <div className="filter-tabs">
+              {FILTER_TABS.map(t => (
+                <button key={t} className={`filter-tab ${filter === t ? 'active' : ''}`} onClick={() => setFilter(t)}>{t}</button>
+              ))}
+            </div>
+          )}
+
+          {docs.length === 0 ? (
+            <div className="empty-state" style={{ paddingTop: 64 }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 48, opacity: 0.25 }}>
+                {documents.length > 0 ? 'search_off' : 'library_books'}
+              </span>
+              <div className="empty-state-title">
+                {documents.length > 0 ? 'No matching documents' : 'No documents yet'}
+              </div>
+              <div className="empty-state-desc">
+                {documents.length > 0
+                  ? `None of your ${documents.length} documents match "${searchQuery}"`
+                  : 'Drop PDFs into the sidebar or click below to add your first source'}
+              </div>
+              <button
+                onClick={openFilePicker}
+                style={{
+                  marginTop: 16,
+                  // Hidden when the library is non-empty and search merely
+                  // filtered everything out — "upload" isn't the fix then.
+                  display: documents.length > 0 ? 'none' : 'flex',
+                  alignItems: 'center', gap: 8,
+                  padding: '10px 20px', background: 'var(--primary)', color: 'white',
+                  borderRadius: 'var(--r-full)', fontFamily: 'var(--font-headline)',
+                  fontSize: 13, fontWeight: 700, cursor: 'pointer', border: 'none',
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>upload_file</span>
+                Upload Document
+              </button>
+            </div>
+          ) : (
+            <>
+            {parseError && (
+              <div style={{
+                marginBottom: 16, padding: '10px 14px', borderRadius: 'var(--r-lg)',
+                background: 'var(--surface-container-low)', border: 'var(--ghost-border)',
+                fontSize: 12, color: 'var(--error, #b3261e)',
+              }}>
+                Metadata parse failed: {parseError}
+              </div>
+            )}
+            <div className="doc-grid">
+              {docs.map(doc => (
+                <div key={doc.id} className="doc-card" onClick={() => setActiveDocument(doc as any)}>
+                  <div className="doc-card-type">
+                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--primary)' }}>picture_as_pdf</span>
+                    PDF Document
+                  </div>
+                  <h3 className="doc-card-title">{doc.title}</h3>
+                  <p className="doc-card-desc" style={{ fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.6 }}>
+                    {doc.author}
+                  </p>
+                  <div className="doc-card-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span className="doc-date">Added {new Date(doc.indexedAt).toLocaleDateString()}</span>
+                    {collabToken && (
+                      <button
+                        onClick={(e) => handleParseDoc(e, doc.id)}
+                        disabled={parsingDocId === doc.id}
+                        title="Extract title, author and year from the PDF using Amazon Nova"
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: 'var(--secondary)',
+                          background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
+                          opacity: parsingDocId === doc.id ? 0.6 : 1,
+                        }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 13 }}>auto_awesome</span>
+                        {parsingDocId === doc.id ? 'Parsing…' : 'Parse'}
+                      </button>
+                    )}
+                    {collabToken && (
+                      doc.blobSyncedAt ? (
+                        <span
+                          title={`Synced ${new Date(doc.blobSyncedAt).toLocaleString()}`}
+                          style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: 'var(--tertiary)' }}
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: 13 }}>cloud_done</span>
+                          Synced
+                        </span>
+                      ) : (
+                        <button
+                          onClick={(e) => handleSyncDoc(e, doc.id)}
+                          disabled={syncingDocId === doc.id}
+                          title="Upload this PDF to the shared workspace"
+                          style={{
+                            display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: 'var(--secondary)',
+                            background: 'transparent', border: 'none', cursor: 'pointer', padding: 0,
+                            opacity: syncingDocId === doc.id ? 0.6 : 1,
+                          }}
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
+                            {syncingDocId === doc.id ? 'sync' : 'cloud_upload'}
+                          </span>
+                          {syncingDocId === doc.id ? 'Syncing…' : 'Sync'}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // PDF viewer mode
+  return (
+    <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      {/* Small doc list */}
+      <div style={{ width: 240, borderRight: 'var(--ghost-border)', overflowY: 'auto', padding: 12, background: 'var(--surface-container-low)', flexShrink: 0 }}>
+        <button
+          onClick={() => setActiveDocument(null)}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', padding: '4px 8px', borderRadius: 'var(--r-md)', border: 'var(--ghost-border)', background: 'transparent', cursor: 'pointer' }}
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_back</span>
+          Back to Library
+        </button>
+        {docs.map(d => (
+          <div key={d.id} className={`doc-card ${activeDocument?.id === d.id ? 'active' : ''}`} style={{ marginBottom: 8, padding: 12 }} onClick={() => setActiveDocument(d as any)}>
+            <div className="doc-card-type" style={{ marginBottom: 4 }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 12, color: 'var(--primary)' }}>picture_as_pdf</span>
+              PDF
+            </div>
+            <div style={{ fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--primary)', lineHeight: 1.3 }}>{d.title}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* PDF pane */}
+      <div className="pdf-viewer-area">
+        {/* Toolbar */}
+        <div className="pdf-toolbar">
+          <div className="pdf-toolbar-left">
+            <button className="pdf-nav-btn" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage <= 1}>
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>chevron_left</span>
+            </button>
+            <span className="pdf-page-nav">{currentPage} / {numPages}</span>
+            <button className="pdf-nav-btn" onClick={() => setCurrentPage(p => Math.min(numPages, p + 1))} disabled={currentPage >= numPages}>
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>chevron_right</span>
+            </button>
+          </div>
+          <div className="pdf-toolbar-right">
+            <span style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', marginRight: 8 }}>
+              {(activeDocument as any).title}
+            </span>
+            <button className="pdf-nav-btn" onClick={() => setPdfZoom(z => Math.max(50, z - 10))} title="Zoom out">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>zoom_out</span>
+            </button>
+            <span style={{ fontFamily: 'var(--font-label)', fontSize: 11, color: 'var(--secondary)' }}>{pdfZoom}%</span>
+            <button className="pdf-nav-btn" onClick={() => setPdfZoom(z => Math.min(200, z + 10))} title="Zoom in">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>zoom_in</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Page */}
+        <div className="pdf-canvas-wrapper" onClick={() => setPdfSelection(null)}>
+          <Suspense fallback={<div className="view-loader"><div className="spinner" /></div>}>
+          <PDFJSViewer
+            docId={(activeDocument as any).id}
+            page={currentPage}
+            zoom={pdfZoom}
+            onNumPages={setNumPages}
+            onSelection={setPdfSelection}
+          >
+            {pageHighlights.map(h => (
+              <div
+                key={h.id}
+                style={{
+                  position: 'absolute',
+                  top: `${h.y * 100}%`,
+                  left: `${h.x * 100}%`,
+                  width: `${h.w * 100}%`,
+                  height: `${h.h * 100}%`,
+                  background: h.color === 'yellow' ? 'rgba(255,220,0,0.35)' : 'rgba(100,149,237,0.35)',
+                  pointerEvents: 'none',
+                  borderRadius: 2,
+                }}
+              />
+            ))}
+          </PDFJSViewer>
+          </Suspense>
+        </div>
+
+        {/* Floating toolbar */}
+        {pdfSelection && (
+          <AnnotationToolbar
+            selection={pdfSelection}
+            doc={activeDocument as any}
+            // Dismiss only the selection the action was taken on. The save
+            // runs first and can be slow (IPC to SQLite on desktop); by the
+            // time it returns the reader may have selected something else,
+            // whose toolbar must stay (#96).
+            onDismiss={done => setPdfSelection(cur => (cur === done ? null : cur))}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AnnotationToolbar({ selection, doc, onDismiss }: { selection: PdfSelectionInfo; doc: any; onDismiss: (done: PdfSelectionInfo) => void }) {
+  const { createHighlight, createNote, createCitation, setRightTab } = useAppStore();
+  const { text, page, xFrac: x, yFrac: y, wFrac: w, hFrac: h, clientX, clientY, quotePrefix, quoteSuffix } = selection;
+
+  const hl = async () => {
+    await createHighlight({ docId: doc.id, text, page, x, y, w, h, color: 'yellow', quotePrefix: quotePrefix || '', quoteSuffix: quoteSuffix || '' });
+    onDismiss(selection);
+  };
+
+  const note = async () => {
+    const highlight = await createHighlight({ docId: doc.id, text, page, x, y, w, h, color: 'blue', quotePrefix: quotePrefix || '', quoteSuffix: quoteSuffix || '' });
+    await createNote({
+      highlightId: highlight.id,
+      docId: doc.id,
+      content: `Note on: "${text.slice(0, 80)}${text.length > 80 ? '…' : ''}"`,
+      sourceText: text,
+      aiGenerated: false,
+    });
+    setRightTab('notes');
+    onDismiss(selection);
+  };
+
+  const cite = async () => {
+    const key = `${(doc.author || 'unknown').split(' ')[0].toLowerCase()}${doc.year || '2024'}`;
+    await createCitation({
+      docId: doc.id,
+      highlightId: '',
+      bibtexKey: key,
+      author: doc.author || 'Unknown',
+      title: doc.title || 'Unknown',
+      year: doc.year || 2024,
+      format: 'bibtex',
+      rawBibtex: `@article{${key},\n  author = {${doc.author}},\n  title  = {${doc.title}},\n  year   = {${doc.year || 2024}}\n}`,
+    });
+    setRightTab('citations');
+    onDismiss(selection);
+  };
+
+  return (
+    <div className="floating-toolbar" style={{ left: clientX - 110, top: clientY - 50, position: 'fixed' }} onClick={e => e.stopPropagation()}>
+      <button className="float-btn hl-btn"   onClick={hl}>   <span className="material-symbols-outlined" style={{ fontSize: 14 }}>highlight</span>  Highlight</button>
+      <button className="float-btn note-btn" onClick={note}> <span className="material-symbols-outlined" style={{ fontSize: 14 }}>edit_note</span>   Note</button>
+      <button className="float-btn cite-btn" onClick={cite}> <span className="material-symbols-outlined" style={{ fontSize: 14 }}>format_quote</span> Cite</button>
+    </div>
+  );
+}

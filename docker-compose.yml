@@ -1,0 +1,141 @@
+# Self-hosted Papyr (#92). See docs/self-hosting.md.
+#
+#   docker compose up -d                                    # http://localhost:8787
+#   DOMAIN=papyr.example.org docker compose --profile https up -d   # https://papyr.example.org
+
+services:
+  papyr:
+    build: .
+    # Set PAPYR_IMAGE to a specific tag to pin a version, and back to the
+    # previous tag to roll back (docs/self-hosting.md, "Upgrades") (#112).
+    image: ${PAPYR_IMAGE:-papyr-selfhost}
+    restart: unless-stopped
+    # Loopback only. With the https profile, Caddy reaches papyr:8787 over
+    # the Compose network; publishing on every interface would let plain
+    # HTTP bypass Caddy and its HSTS (#101). http://localhost:8787 still
+    # works on this machine. To serve a LAN without Caddy, drop the
+    # 127.0.0.1: prefix knowingly.
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      # Optional: make the relay private. Then the relay address in Settings,
+      # and so in every link, is wss://<host>/?t=<token>.
+      RELAY_ACCESS_TOKEN: ${RELAY_ACCESS_TOKEN:-}
+      # Optional: turns on GET /metrics, which then needs
+      # `Authorization: Bearer <METRICS_TOKEN>` (16+ characters). Scrape it
+      # on 127.0.0.1:8787 or papyr:8787; Caddy refuses /metrics (#112).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # JSON lines on stdout: debug, info, warn, error or silent. Client
+      # addresses appear in upgrade rejects only with LOG_CLIENT_IP=1.
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_CLIENT_IP: ${LOG_CLIENT_IP:-0}
+      MAX_ROOM_BYTES: ${MAX_ROOM_BYTES:-134217728}
+      MAX_TOTAL_BYTES: ${MAX_TOTAL_BYTES:-4294967296}
+      MAX_CONNECTIONS_PER_IP: ${MAX_CONNECTIONS_PER_IP:-32}
+      # On, because 8787 is published on loopback only: the clients that can
+      # reach the relay directly are Caddy and this machine itself. Caddy
+      # appends the address it saw to X-Forwarded-For, so each visitor gets
+      # their own per-IP limit instead of all sharing Caddy's. Without the
+      # header (plain local use) the socket address counts. If you publish
+      # 8787 beyond loopback, set TRUST_PROXY=0, or anyone could claim any
+      # address in that header (#101).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    volumes:
+      - papyr-data:/data
+    # Hardening (#101): the relay writes only to /data, needs no Linux
+    # capabilities (it listens on 8787, not a privileged port) and never
+    # escalates. The memory cap bounds the damage of a flood of rooms or
+    # frames to this container rather than the host. Open rooms are held in
+    # memory (up to MAX_ROOM_BYTES each), so raise it if many large rooms
+    # are open at once.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+
+  # HTTPS in front, with a certificate from Let's Encrypt, HSTS and
+  # compression (deploy/Caddyfile). Needs DOMAIN to resolve to this machine
+  # and ports 80/443 open.
+  caddy:
+    # Pinned by digest, as the Papyr base image is (#101). To update:
+    #   docker pull caddy:2.x.y
+    #   docker inspect --format '{{index .RepoDigests 0}}' caddy:2.x.y
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [papyr]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    # DOMAIN is checked in the container, not with ${DOMAIN:?}: Compose
+    # interpolates every service, profiled or not, so a required variable
+    # here would break the plain `docker compose up` above.
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    command:
+      - sh
+      - -c
+      - 'test -n "$$DOMAIN" || { echo "caddy: set DOMAIN=your.host for the https profile" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  # Scheduled backups of papyr-data (#112), as timestamped tar.gz files in
+  # BACKUP_DIR (default ./backups), keeping the newest BACKUP_KEEP. Safe
+  # while the relay runs; deploy/backup.sh explains why. The data volume is
+  # mounted read-only, and the service has no network and no capabilities.
+  # It runs as BACKUP_UID:BACKUP_GID (default 1000, the relay's uid, so it
+  # can read the room files); BACKUP_DIR must be writable by that uid.
+  #
+  #   mkdir -p backups && docker compose --profile backup up -d
+  backup:
+    # Pinned by digest (#101). To update:
+    #   docker pull alpine:3.x
+    #   docker inspect --format '{{index .RepoDigests 0}}' alpine:3.x
+    image: &backup-image alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    profiles: ["backup"]
+    restart: unless-stopped
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_KEEP: ${BACKUP_KEEP:-28}
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["loop"]
+    volumes:
+      - papyr-data:/data:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  # Restores one backup into papyr-data, replacing what is there. Stop the
+  # relay first (docs/self-hosting.md, "Restoring a backup"):
+  #
+  #   docker compose stop papyr
+  #   BACKUP_FILE=papyr-data-<timestamp>.tar.gz docker compose --profile restore run --rm restore
+  #   docker compose start papyr
+  restore:
+    image: *backup-image
+    profiles: ["restore"]
+    restart: "no"
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      BACKUP_FILE: ${BACKUP_FILE:-}
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["restore"]
+    volumes:
+      - papyr-data:/data
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+      - ./deploy/backup.sh:/backup.sh:ro
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  papyr-data:
+  caddy-data:

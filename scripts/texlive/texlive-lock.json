@@ -1,0 +1,980 @@
+{
+ "texlive": "2025",
+ "engine": {
+  "url": "https://github.com/SwiftLaTeX/SwiftLaTeX/releases/download/v20022022/20-02-2022.zip",
+  "sha256": "cf5535ffe9cdf42f7c4522e96bba4d33db10c418a7ceb24e5d80504be7de7150",
+  "files": [
+   "swiftlatexpdftex.js",
+   "swiftlatexpdftex.wasm"
+  ],
+  "source": {
+   "url": "https://github.com/SwiftLaTeX/SwiftLaTeX/archive/refs/tags/v20022022.tar.gz",
+   "sha256": "1ce48c972ef7c4801f6c30b039da12e8b08cef02993a40374d7f1089f6643060"
+  }
+ },
+ "packages": {
+  "acronym": {
+   "sha256": "6076f11a99f598ae955ab373aa634b39275e2372e0d19cd69125f39eeda5384b",
+   "license": "lppl1.3"
+  },
+  "adjustbox": {
+   "sha256": "9342cd338bb67a8a9db68d9fa9f01188b26ad09e449a4728decd6db1280b6b9a",
+   "license": "lppl1.3"
+  },
+  "ae": {
+   "sha256": "25a3ff72fb0c4e1d57cf0a6dc9c0437aca398f2a88c3bf7dbab3dc05ee6075c2",
+   "license": "lppl"
+  },
+  "algorithmicx": {
+   "sha256": "c0da9918e62483b608ccd4b5f00eaf25863182a31ed1fe1ba53bf99a5af44a64",
+   "license": "lppl"
+  },
+  "algorithms": {
+   "sha256": "f72471b854bd25a7a6d8ed57e527574e49b973cf2878c3080f5120e391b5175a",
+   "license": "lgpl2.1"
+  },
+  "algpseudocodex": {
+   "sha256": "58c4eb1c0a87230c6dbfb03ad06548cf7f2c08f15765a2cd70afe14312a84e00",
+   "license": "lppl1.3c"
+  },
+  "amscls": {
+   "sha256": "c14917accef2d0b8e0e6ce2631690df5cce2be1b8aeaf9a9e1fcda6bc4396dc6",
+   "license": "lppl1.3c"
+  },
+  "amsfonts": {
+   "sha256": "667a3407b136fceef6ddd61c3bfcb2ace64bf533eed6e629f2987671d4bd0b3f",
+   "license": "ofl"
+  },
+  "amsmath": {
+   "sha256": "4490251118c28582a308b8c6a188ceaf26306e59038906de4249765eb8934637",
+   "license": "lppl1.3c"
+  },
+  "anysize": {
+   "sha256": "3b9dfa5e8961043e10fcb27942d886957187b522c3d2f64efd4d9ba4eeae0368",
+   "license": "pd"
+  },
+  "apacite": {
+   "sha256": "6d71f9ed0a4211b50d635a661384f229af46c6508f5670c5d465af5f7f66e8a4",
+   "license": "lppl"
+  },
+  "appendix": {
+   "sha256": "90dd9a1bd66fe9c5a453e71b224f01faa5e3456bea9cfe45578d271c7602756c",
+   "license": "lppl1.3c"
+  },
+  "atbegshi": {
+   "sha256": "1e8c341c4ea677bd4c9a34f880724b080a6c363049a82fbdf75032e5e28e7834",
+   "license": "lppl1.3"
+  },
+  "attachfile2": {
+   "sha256": "535cf5be4448ebd6c3efd5d78846db4e52db8d35ffb47872b9ec57517bda2989",
+   "license": "lppl1.3c"
+  },
+  "atveryend": {
+   "sha256": "b20cb09c5b0aa10a77168b819592608fe79fb85a57298cd6ec2a220403316ed2",
+   "license": "lppl1.3c"
+  },
+  "auxhook": {
+   "sha256": "2d76c29d4186b4d70dd1d10fbbe979c1d2ff1b6b2ffbf77df314e050eb071d2d",
+   "license": "lppl1.3"
+  },
+  "babel": {
+   "sha256": "5cc3411cf18f2a90402a6ee75ee90984032a593cf4bbd7ad66e38344008e1059",
+   "license": "lppl1.3"
+  },
+  "babel-english": {
+   "sha256": "97ceedc4d44efc255476dfffbed499e33f80b6c9062feeafaba5273a301de74b",
+   "license": "lppl1.3"
+  },
+  "babelbib": {
+   "sha256": "3206b675dc96137d3245fba8e0bb79da24c26075394ffae7b7db44ba93513ab7",
+   "license": "lppl1"
+  },
+  "beamer": {
+   "sha256": "ce7f462e3dac3869e568b983449bf80bd688430cc4ec6f320224a4059f909cc4",
+   "license": "lppl1.3c gpl2+ fdl"
+  },
+  "biblatex": {
+   "sha256": "061c3c97084447716f8c77b6bb10e88a100cdbbaa4d86932b23afa2b932109e1",
+   "license": "lppl1.3"
+  },
+  "bibtex": {
+   "sha256": "bdbacd2411bee3ab8a91ccd4882150c4e2c5547bd55ad3f3867a6eec7ab9fade",
+   "license": "knuth"
+  },
+  "bigfoot": {
+   "sha256": "f7c30c8774befdd515c85af643e22ba5746445fdfde57bb343710f7363648fc7",
+   "license": "gpl2"
+  },
+  "bigintcalc": {
+   "sha256": "26c0dd92239268dec9df2686aa31a8339eb92c1e7892c33b9bdebd3c589e4f56",
+   "license": "lppl1.3"
+  },
+  "bitset": {
+   "sha256": "c9796167f257a79c5ded780ec30a49954e36ea1202824d99fec2bc6d46f12175",
+   "license": "lppl1.3"
+  },
+  "blindtext": {
+   "sha256": "94bc23ff91944e251c00b3a6f7d5f95e6ab10998a6e94e94a85285c7057940ca",
+   "license": "lppl"
+  },
+  "bookmark": {
+   "sha256": "d60e361043158e831b6389cf114f2dd1b97894022d48133c86d7c8f5eddbc4e5",
+   "license": "lppl1.3c"
+  },
+  "booktabs": {
+   "sha256": "ae7dd63ef6f428959140dc5119e9a420e826e8d9acbc7a93c5240e332568e2b0",
+   "license": "lppl1.3c"
+  },
+  "breqn": {
+   "sha256": "e7e83567a9f94edd4a6ee547de1467c1970823223d63eca1c1452e98baf07d2d",
+   "license": "lppl1.3"
+  },
+  "cancel": {
+   "sha256": "cafcfd7cd2474146d44c56d14bf075acf59c5745d0cafe09e873c0bb36f79c64",
+   "license": "pd"
+  },
+  "caption": {
+   "sha256": "c10e09b6a2a9ad9b33f0803967280faa625ac7eaf3837b2dc9105a7b50934484",
+   "license": "lppl1.3"
+  },
+  "carlisle": {
+   "sha256": "5b93192b5e5ca7f41e23a1ec1ff2ef59d5d54fb158201d374cbea4f46c19cc9f",
+   "license": "lppl"
+  },
+  "changepage": {
+   "sha256": "0b5aeff9587f56da710b86a7e109ef7cf60755356879349deda4c2ed177e0235",
+   "license": "lppl1.3"
+  },
+  "chicago": {
+   "sha256": "159f317ad4cc9402b272eea1dfc2f88ed688c43e4e134f53b91e39fe611d3510",
+   "license": "other-free"
+  },
+  "chngcntr": {
+   "sha256": "927ba2b2eadbfa9040db96253c81e73bb8f6d8f8da15f8039592508305d2371b",
+   "license": "lppl"
+  },
+  "cite": {
+   "sha256": "9c0ab1c3c8dbd07ea09ae8a4d200f5443366330b55df8ea1ada707494a6b5df0",
+   "license": "other-free"
+  },
+  "cleveref": {
+   "sha256": "7417af430b88ad40e3f66cb890f629cb37fe8f5e4a1a0a64172565c4c8ce4c8a",
+   "license": "lppl1.2"
+  },
+  "cm": {
+   "sha256": "ebedd3dc7ece433d366d848ea8bd9cd2642a0f49c000c46a2ed1dde5b1cebc1c",
+   "license": "knuth"
+  },
+  "cm-super": {
+   "sha256": "70867904e38451ab1a11ba4677dd5891914f128170b53fac26d3e9dca9d326e4",
+   "license": "gpl"
+  },
+  "cmap": {
+   "sha256": "9d221a7a2524d0bdb0b3dbd3d07a83a1e4274f9ee5b82639d6f79b9bc6f35fff",
+   "license": "lppl"
+  },
+  "collectbox": {
+   "sha256": "04b9e219c28fbb54bc762f7be999ca4356a2faa660ecb8c4ed51d9915d317a10",
+   "license": "lppl1.3"
+  },
+  "colortbl": {
+   "sha256": "3fd7aef7f6daf98b465db0f76af927d9c784658a4ec3a7cc74c26ad6c341617e",
+   "license": "lppl"
+  },
+  "comment": {
+   "sha256": "ff8eab162f89e0f5a1b6d3969d266d5a99f170a7b3b07fcb220ffdbac6912693",
+   "license": "gpl2"
+  },
+  "courier": {
+   "sha256": "eaecb5bcd119e6409ac549fdffbe73a6bf7087daef43085104a1ba03787ec989",
+   "license": "gpl"
+  },
+  "crop": {
+   "sha256": "55429a921f0bdac4cb4d6ba392781ea9a2bdc5a4dfed690f8b13b6743becd324",
+   "license": "lppl"
+  },
+  "csquotes": {
+   "sha256": "d25aa481af53f68c2933a427b72c0ce04b78c9be800c2668c90167b9ebd0ad7b",
+   "license": "lppl1.3c"
+  },
+  "csvsimple": {
+   "sha256": "b5b526ef89ef13ebc7c7ca958144867a3a54a566784647163a2a6a42fc7d8af1",
+   "license": "lppl1.3"
+  },
+  "ctable": {
+   "sha256": "96ec332ebe7e717e9e54428721de0ff6b417d330c7940dbce538b7bc8121572f",
+   "license": "lppl1.3c"
+  },
+  "currfile": {
+   "sha256": "a88571c81876b6986fa8014f571ab406f271da241e2731e3288a41f27a5bc7d7",
+   "license": "lppl1.3c"
+  },
+  "datatool": {
+   "sha256": "4b8b30b57ebfec386282f6647030cfb89fadbbda09e11e0dbec4ebe850f13077",
+   "license": "lppl1.3"
+  },
+  "datetime2": {
+   "sha256": "15c1fad1871e04e519e3c57c9dcb56dcfc159277293be67bd54e49aaa6cc8237",
+   "license": "lppl1.3"
+  },
+  "doi": {
+   "sha256": "19f37ef83c57ee706289ef6aaf5b4392a81f1c2b4f06a733ef346b514dd11a43",
+   "license": "lppl"
+  },
+  "dvips": {
+   "sha256": "f01ddd33066cfcf815417e49392a3c73ce261c46552aa8090dd94d4209190437",
+   "license": "other-free"
+  },
+  "ec": {
+   "sha256": "bb85425c214b1056b5f0b8f3bf1478b81e89bd7d290d61c7c73289b534786897",
+   "license": "other-free"
+  },
+  "emptypage": {
+   "sha256": "cead89bc17501eacd6bab3b0aab1bfa0e321c9a2fbc51968fa193edb32935e9b",
+   "license": "lppl1.2"
+  },
+  "enumitem": {
+   "sha256": "887fa546b820d8345d801404978a57876afe9ed22debcca736bb24d4f8338618",
+   "license": "mit"
+  },
+  "environ": {
+   "sha256": "752b2b4e2dcb0630e0fcb25e9fdc95e6acf93b292dd0b0398eb2ba2e83988475",
+   "license": "lppl"
+  },
+  "epstopdf": {
+   "sha256": "b386bbb2b430c89d9a2d87f6eaa88a66897d1eb358559e50801500d8cd33da1a",
+   "license": "other-free"
+  },
+  "epstopdf-pkg": {
+   "sha256": "fa2051ed6bc9a21741c60e24e5e08be352c01291e65f88ec21c4c0c5eddebfe2",
+   "license": "lppl1.3"
+  },
+  "esint": {
+   "sha256": "0af49f3ae8730635a46e401e75654d7b2aed8bfa8be59bd061ac4a3d58c37614",
+   "license": "lppl"
+  },
+  "eso-pic": {
+   "sha256": "947910a86d9c2ef9fc727ca9683b73c14e96d8945bc92b2afa87924e1333bf67",
+   "license": "lppl1.2"
+  },
+  "etex": {
+   "sha256": "4644ad41c92209f8b8262dc5929e23867689df77e4dfbac0861ffd38d27df501",
+   "license": "knuth"
+  },
+  "etex-pkg": {
+   "sha256": "d2a5948cc1a3b5e5850a2ada6bdd74590d84cccf71edc51f609d27da802ea57b",
+   "license": "lppl1.3"
+  },
+  "etexcmds": {
+   "sha256": "ed04e142c81040bea7e3a83e04854c067c5b60a863002930720b6045d7520da3",
+   "license": "lppl1.3"
+  },
+  "etoolbox": {
+   "sha256": "12977cb9635da42257ad2b984b5bf8b7c2542ab70a6353dbfef47a61dc9ed7af",
+   "license": "lppl1.3c"
+  },
+  "euler": {
+   "sha256": "89a889d097c66c3e0503771af2e7edc39c2561ec30fcda09512da4a89aab7cab",
+   "license": "lppl"
+  },
+  "everysel": {
+   "sha256": "35c04613080faab79bf9776d60f0e996ff7de6e70c9ec588d6df8c0013534297",
+   "license": "lppl1.3c"
+  },
+  "everyshi": {
+   "sha256": "8eb9af6d766dd18a12dd69e9a6f0ffde9bb97654732ccc9477dafdc29f50e6bf",
+   "license": "lppl1.3c"
+  },
+  "extsizes": {
+   "sha256": "48f55bdda7c087a00662be3b7f441162dad72261d70a5323db9a82f068606a8f",
+   "license": "lppl"
+  },
+  "fancybox": {
+   "sha256": "fa41fdc4adfd09686790fa71b51362ed1b9736ceb08d97b188e331f0acd7a8f0",
+   "license": "lppl1.2"
+  },
+  "fancyhdr": {
+   "sha256": "9dab3331ad37957d02875715bec27aed5fc19d3778a73600f630ec28169b950a",
+   "license": "lppl1.3"
+  },
+  "fancyref": {
+   "sha256": "2081a960f0739571165a6821ba45d4ac0e3e3a6a5970154dbcf8df333dbbbf74",
+   "license": "gpl"
+  },
+  "fancyvrb": {
+   "sha256": "7b3115a37048387043e0d192b1dbc82cf6648f2c04b61dfca593d0c900c71635",
+   "license": "lppl1.3"
+  },
+  "filehook": {
+   "sha256": "ac468deed86d323a762622c8bd016191178fbccd4567e02b4af5402f29877adf",
+   "license": "lppl1.3c"
+  },
+  "filemod": {
+   "sha256": "36a8012d9665fbf54277f887a181ea1bb750d1ca72ef6b6f2c7031bcecbe2a69",
+   "license": "lppl1.3"
+  },
+  "firstaid": {
+   "sha256": "a61e9c3344373e6d733821c0f3ae806b59cd1039ec2c32da6f39c7bdba7d1694",
+   "license": "lppl1.3c"
+  },
+  "fix2col": {
+   "sha256": "541f2f67fdb7057b3c73294f91e85c065f7847610bcfdf4e40d967a144b5a524",
+   "license": "lppl"
+  },
+  "float": {
+   "sha256": "5b3077cf3d7b4799afcde6993c3e5d813ebee6b29b45c0e19fa37817d19139b4",
+   "license": "lppl"
+  },
+  "footmisc": {
+   "sha256": "852b36ff6aa6ad427dcad589fa484be0f43594a3ed4136aba0f8331fdb9933bd",
+   "license": "lppl1.3c"
+  },
+  "footnotehyper": {
+   "sha256": "40acd3401e1c5efba8f36fbc226af0297162052a1fb3609f38b00d18355b230f",
+   "license": "lppl1.3c"
+  },
+  "fp": {
+   "sha256": "382b3166fcc643ca93881a133ad7b3208d4d120b487e02427ecda156777cf601",
+   "license": "lppl"
+  },
+  "fpl": {
+   "sha256": "f12f95c8bd681618311dff369a5a4453478be9bef1a9054f647edbec99b306ed",
+   "license": "gpl2 lppl"
+  },
+  "framed": {
+   "sha256": "1fde8bac91e4679661d787b63f3c57feb68e2b839aeff2bcc7706a14e435021f",
+   "license": "other-free"
+  },
+  "geometry": {
+   "sha256": "6b9d4d1bff2ae5891f06e0dab5e76abd0f056832cb8251030b65fa3c19baedb1",
+   "license": "lppl1.3c"
+  },
+  "gettitlestring": {
+   "sha256": "9bb43a21832449501983e595dcf4c46260ebee8e0edb0aa45d94eabbc1889353",
+   "license": "lppl1.3"
+  },
+  "gincltex": {
+   "sha256": "26bcb257f9b3b70857e51cda2aa196ebed5f32d3a8c0d32fc7ad6299cdb814ee",
+   "license": "lppl1.3"
+  },
+  "glossaries": {
+   "sha256": "e3f9dbb25cd6563471cd98d381917751448d8c087611ed421a879d9f5b716587",
+   "license": "lppl1.3"
+  },
+  "graphics": {
+   "sha256": "eddf83f8df4767d3ed81f0e2f4d42792ad889e9864e7d0ebf82827534c8758b5",
+   "license": "lppl1.3c"
+  },
+  "graphics-cfg": {
+   "sha256": "f49fd69ee7b03442e3ce16837e846d1e108e8a71db098fe8eb707c0e3d8e2c6c",
+   "license": "pd"
+  },
+  "graphics-def": {
+   "sha256": "711fa92c9559c7563fd2e359cb39a988e843d2499953742f95a29439e09e6b87",
+   "license": "lppl1.3c"
+  },
+  "grfext": {
+   "sha256": "50e4e7e82a57bacf8bb9a00c9d90b9c07d9f9e0226cc3926e618d4d2d0ab8b29",
+   "license": "lppl1.3"
+  },
+  "grffile": {
+   "sha256": "9cab648e27493c8938461ea65b4798b5e2f17871348bf8de111d2b184131bbc3",
+   "license": "lppl1.3c"
+  },
+  "helvetic": {
+   "sha256": "155b23ee6096e32fe7a481500a75269027042abebc3955e7966327c1d1f41db4",
+   "license": "gpl"
+  },
+  "hologo": {
+   "sha256": "e1bd7c2741f75e784461b89dee2532a1587c33525cfb986d503dbeb6bdc1802a",
+   "license": "lppl1.3c"
+  },
+  "hopatch": {
+   "sha256": "63a128ddc8de740fbd2d520425128eb6bdbe115ef51d7030bf0ef406ccb1e1b1",
+   "license": "lppl1.3"
+  },
+  "hycolor": {
+   "sha256": "33601f667b0eb4ca4fc72248c0e7e7925b8da2e1124f93d89d46a214ef781f03",
+   "license": "lppl1.3"
+  },
+  "hypcap": {
+   "sha256": "f0d399839392eb33a91d52de673927c470f4a47248aaefe8e4b62b3ffedb2855",
+   "license": "lppl1.3c"
+  },
+  "hyperref": {
+   "sha256": "673c70dbd388a168eb33f1e22aef0f00fd3e2f2a2ca0df592058cdf87da18127",
+   "license": "lppl1.3"
+  },
+  "hyph-utf8": {
+   "sha256": "01bd01113cc694431f2e8e96793707dc70f6be69533b19134c259a4560f7dbb9",
+   "license": "mit"
+  },
+  "hyphen-base": {
+   "sha256": "c7e55c10abc0d5cf7cb3b25a1eec56b384c92a87d81c1a51d90e6ffb60416305",
+   "license": "see TeX Live"
+  },
+  "hyphen-english": {
+   "sha256": "9942a37211e3913b77ac4c67ee211879a7cb000e1f900d4e09583afdb84865c6",
+   "license": "see TeX Live"
+  },
+  "hyphenat": {
+   "sha256": "32d2b40a9c2117a8e2f306415a8eca842cc18f10e99b54ac5f0e778d2d488e2c",
+   "license": "lppl1.3"
+  },
+  "ieeetran": {
+   "sha256": "04b2045aa69f52ce4cee3fae8657e6666d48bbf74c0792a7f776717c75cdc97b",
+   "license": "lppl1.3"
+  },
+  "ifmtarg": {
+   "sha256": "faf09dbc371ddaea9922ef9e95126f5301b28f4c3eb13097827154894c786f10",
+   "license": "lppl"
+  },
+  "ifnextok": {
+   "sha256": "a77d10465c155bf032004216955fe17d5c56956f41596318bf74c7691f8e8618",
+   "license": "lppl1.3"
+  },
+  "ifplatform": {
+   "sha256": "1ba659d5110618e14e2583967a75ed1bed3cd5e3da4102ca88746c6c0f9d8340",
+   "license": "lppl1.3c"
+  },
+  "iftex": {
+   "sha256": "5fe463c4e4b6d7b270dc8e568195e1c35561a3dea8717e7b33ce30e44651a4c4",
+   "license": "lppl1.3c"
+  },
+  "import": {
+   "sha256": "b40cf8e120d18f8955b6cfdcb16225b504e84a5f4a235ac645abc2953160ed03",
+   "license": "pd"
+  },
+  "index": {
+   "sha256": "5adc668013c781e702e3d0d69be69e7809b2fcac7a6f3e055879d0897379f6c9",
+   "license": "lppl1.3"
+  },
+  "infwarerr": {
+   "sha256": "ef3f95cf910e30ae6f43b522b609174b030e136673fc967967e149a0491454c6",
+   "license": "lppl1.3"
+  },
+  "intcalc": {
+   "sha256": "a1d643e22686005c22c0376ea606c42d82d94876730ad190435208c257728711",
+   "license": "lppl1.3"
+  },
+  "jknapltx": {
+   "sha256": "31ea5fc9b07272552899b0c753751961bf51327cf2109d1bae2ce53ccc60e638",
+   "license": "gpl"
+  },
+  "kastrup": {
+   "sha256": "83826e6adbe51306e46c2037c01b2910dec67a46988ca7dafbfcec130061ce9f",
+   "license": "other-free"
+  },
+  "knuth-lib": {
+   "sha256": "47f476f35cb04419e7d12667ac6e1a656f5bb2a9496821030490fc132ad85f5b",
+   "license": "knuth"
+  },
+  "koma-script": {
+   "sha256": "047ba93b4895f64ea830d3bf7d6557dc5dae7085b3b763486736e277168005fb",
+   "license": "lppl1.3c"
+  },
+  "kvdefinekeys": {
+   "sha256": "972730c23108046966606d2a50fc8edbcbffdd4f4c96a0514e6fbca1c4db250b",
+   "license": "lppl1.3c"
+  },
+  "kvoptions": {
+   "sha256": "3aa5fa4cd37cf5318d42833603e4da0b432d5266728cf941d2862e3e720d7d20",
+   "license": "lppl1.3"
+  },
+  "kvsetkeys": {
+   "sha256": "7b80adf4fbf76fe40d5128dd6042c5583492b3425e21cae5d52a71b75f091698",
+   "license": "lppl1.3"
+  },
+  "l3backend": {
+   "sha256": "731a3d7188d7c4646cab7f6a4ff272c93d524082407e3c9625d9d17359ff34e7",
+   "license": "lppl1.3c"
+  },
+  "l3experimental": {
+   "sha256": "aa3daaaa387f4d1188af7b5117e4bbfdbe3b02846fa4b85a819b343b35df627a",
+   "license": "lppl1.3c"
+  },
+  "l3kernel": {
+   "sha256": "34f4cc69ceaf8e745479d8b7cd95b66a3c8b80e93adf84cb15ab2e8860f5329f",
+   "license": "lppl1.3c"
+  },
+  "l3packages": {
+   "sha256": "dbf8a6c910e8886960d735626bfc5249e08bef7eb611733b054184fe8c321091",
+   "license": "lppl1.3c"
+  },
+  "lastpage": {
+   "sha256": "a340f98267f239d9e6fb07edbd5ff79e087c404bf11c63195a32c17e06980f01",
+   "license": "lppl1.3c"
+  },
+  "latex": {
+   "sha256": "7e380fb7069a703b7fdef0aca7e773bed6c04ff2c68210b78a0b5039373531ab",
+   "license": "lppl1.3c"
+  },
+  "latex-fonts": {
+   "sha256": "c542058e4dc1dfedc36bd65c44b472f69cf1d85bf271090cb10f698e901ebdbf",
+   "license": "lppl"
+  },
+  "latex-lab": {
+   "sha256": "8d7be55096eb2e25e53f019dc573bb21b946a1080f8feaf0310a23dcebbcce73",
+   "license": "lppl1.3c"
+  },
+  "latexbug": {
+   "sha256": "873d27f3ae30d4b5445c2f058f087e7510404841f43f2586eea63f3dc03deece",
+   "license": "lppl1.3c"
+  },
+  "latexconfig": {
+   "sha256": "731e9bbf4829b62b0331de8bec8efd22278e478ec246a5a42125db5196e9bdfc",
+   "license": "see TeX Live"
+  },
+  "letltxmacro": {
+   "sha256": "12c33551aa115c45d489356e53a09ac784397b784ae8a6974fc80c99a061d809",
+   "license": "lppl1.3"
+  },
+  "lineno": {
+   "sha256": "a2663d1feb6cd57699fc2caf4ad9ff1cd78a26175cf2dfb215db64a7eab2705b",
+   "license": "lppl"
+  },
+  "lipsum": {
+   "sha256": "288fc3c0a716249f54d833a5bae0cf461fe06d53ff772d41d0244b9b1eb0b809",
+   "license": "lppl1.3"
+  },
+  "listings": {
+   "sha256": "8b65f9d11165661b897c241107ba5b425e34cf7ac9655c7060efa4db76205bee",
+   "license": "lppl1.3c"
+  },
+  "lm": {
+   "sha256": "62a817564a6f5410ec08f58f86485dc128ad9c10c0cd75bc558667a07e3692fb",
+   "license": "gfl"
+  },
+  "logreq": {
+   "sha256": "c59a8bcd1e2cd79da0b0e37a96b1b3cc92ac4bef71ca8e3ca452c677b0987d0e",
+   "license": "lppl1.3"
+  },
+  "ltxcmds": {
+   "sha256": "fb95713208e7f1f70c46b07f550a03eefbc24a2df070adec16cb063e4df6ce81",
+   "license": "lppl1.3c"
+  },
+  "ltxmisc": {
+   "sha256": "1f3b7b3791527ad16dbb56dc1f4984896c3aa162b99dc80b3ed8b0d80c130945",
+   "license": "collection"
+  },
+  "makecell": {
+   "sha256": "ef10b6da517002d1db08fd725dcbbe970de388adf7ee02e9e5b1e2de9caa0d74",
+   "license": "lppl"
+  },
+  "mathpazo": {
+   "sha256": "5216e9f8d393b68e481e273f9854f92bde7ef93fc2d15e57e27f09780ecd5f2e",
+   "license": "gpl"
+  },
+  "mathtools": {
+   "sha256": "b5e9452fb20c2ab195d8b5d1b4f0164d6256ad7b8773f7576ec778395501e94a",
+   "license": "lppl1.3c"
+  },
+  "mdframed": {
+   "sha256": "2d6c0b9d3d0209b4ad7dcb87ee05a1401620c40e6943fa308c0909f08054fabe",
+   "license": "lppl"
+  },
+  "mdwtools": {
+   "sha256": "7ec924de85dae1e7c61791268863ff0137825e1c74805d6faee2e06f92a0cab5",
+   "license": "gpl"
+  },
+  "memoir": {
+   "sha256": "06689a4fdb39482fe4dbca5854fa03bb6e9970bf5cbdf41a38975825795c2321",
+   "license": "lppl1.3c"
+  },
+  "metalogo": {
+   "sha256": "1fbcbaf80f992a8afe0385dc283d49d073bd91c52972b06dc15b1373a3413a51",
+   "license": "lppl"
+  },
+  "mfirstuc": {
+   "sha256": "851a8780992709834de30d4d1753965a51670680fa85d0ac789a5b3d9bad3684",
+   "license": "lppl1.3"
+  },
+  "mfnfss": {
+   "sha256": "b5641f3b3b4bc73bf8b2b8aae6fa3c6f0684274143806d6ee547b8c00fcdf8ef",
+   "license": "lppl"
+  },
+  "microtype": {
+   "sha256": "57b380b27006b34c5cc8fe20a0ceb0e3da848f397c5607b40f2c270055197ebe",
+   "license": "lppl1.3c"
+  },
+  "multirow": {
+   "sha256": "c1afe8c9d424ae96d31f73b80a8a9c229a76dae90e2a159d944ddd48008c6662",
+   "license": "lppl1.3"
+  },
+  "mwe": {
+   "sha256": "4eff0535afcdb0996ca2e2ad5e5cef8b862e369738f3402844cdac7da964175c",
+   "license": "lppl1.3"
+  },
+  "natbib": {
+   "sha256": "2ca5f5cbc66c9a81bfc8216f275c5b6223193bf9f001d2572c5dab18cb2105b6",
+   "license": "lppl"
+  },
+  "needspace": {
+   "sha256": "49858007eddb001bd1741b01660019fa03da5f75ef8346f9547f450127ca12be",
+   "license": "lppl1.3c"
+  },
+  "newfloat": {
+   "sha256": "29aa09a93e3ae65c4991f47b06895d7805b23077572d25cef8213b09f27a5010",
+   "license": "lppl1.3"
+  },
+  "newtx": {
+   "sha256": "93c6a2afb002c1008a65e1821f111b8843e76e17f54a78923b525447adbfa18d",
+   "license": "lppl1.3"
+  },
+  "nomencl": {
+   "sha256": "5b52aa8c632afd41d1137dcf154c22883a61158fcb685ca8d0b2c73ddfe58422",
+   "license": "lppl"
+  },
+  "ntgclass": {
+   "sha256": "d0091902c12b8441fc5fcd9b6c8cd6a1d28d88db67c2838013b7bb46853f6322",
+   "license": "lppl1.3"
+  },
+  "oberdiek": {
+   "sha256": "e3927ace8e59e9daa441491a0ed245cf4d31577fc4667fca82df7572283d1585",
+   "license": "lppl1.3c"
+  },
+  "pagesel": {
+   "sha256": "d8c4b6ca1d07bc3addaed375417d6b9aff0513ef564c775937544c560f0796e2",
+   "license": "lppl1.3c"
+  },
+  "palatino": {
+   "sha256": "a5950b7ce364231aace8830cdedbe6ab511bfe663a2f1ba0bd270e618463b6f1",
+   "license": "gpl"
+  },
+  "parskip": {
+   "sha256": "e9006bd35337f4d0eefa3bc2f8f42ef1b0240364066dfc24b5ae8f10ef788e80",
+   "license": "lppl1.3c"
+  },
+  "pdfcolfoot": {
+   "sha256": "905d9a157081e4c467f67b727e71cee3400f8a72b1673bf29853368f59668052",
+   "license": "lppl1.3"
+  },
+  "pdfescape": {
+   "sha256": "76173786291324fa709a61c3327258637d372668fcecced8e1c1a450b9880452",
+   "license": "lppl1.3"
+  },
+  "pdflscape": {
+   "sha256": "4ba6c6ddef0a106610dc2ab3663e0c8deeb9c8e1410778b996fccb15b71ba096",
+   "license": "lppl1.3c"
+  },
+  "pdfmanagement-testphase": {
+   "sha256": "a772b582c6bd890727e84ac64e632be0f60ff42c2fef9d7402a4a922fba90e47",
+   "license": "lppl1.3c"
+  },
+  "pdfpages": {
+   "sha256": "9bac097ebf6d636d622e112cf91d2c481d20bd0c5a82e95ce9228bea3ebe79f0",
+   "license": "lppl1.3c"
+  },
+  "pdftex": {
+   "sha256": "872a1545d5361cc633d20bc6cc3c6eac278404274e9835fef8c6b537770abe44",
+   "license": "gpl"
+  },
+  "pdftexcmds": {
+   "sha256": "84c7112d1c5525a341d743a5d93f34cf2efc76d81dc26bd697166c6fd77c1fc6",
+   "license": "lppl1.3c"
+  },
+  "pgf": {
+   "sha256": "845efd98fcf700c803a2ed68f9c6779080ed4d00a1d74c53877e8480447e7e74",
+   "license": "lppl1.3c gpl2 fdl"
+  },
+  "pgfplots": {
+   "sha256": "a2ee56ad9544e0bea4de064a77381ae78dcb7b9931ee16203589c68bfc7b11ee",
+   "license": "gpl3+"
+  },
+  "physics": {
+   "sha256": "f68d3c7af9989d448e87e49525358c7b9ae0c32376e8f3e71be9c73b0bca040f",
+   "license": "lppl"
+  },
+  "placeins": {
+   "sha256": "6ced7d83e866defdb17d78b7e1866fac5c8fee8203c5024c8c337ec4f9c2582f",
+   "license": "pd"
+  },
+  "plain": {
+   "sha256": "7fb50b0fe6f5fb9e63e5147804fa27853dc1d9f2319921404730447b201cde9f",
+   "license": "knuth"
+  },
+  "preprint": {
+   "sha256": "2d849c4395ba97b9b86db4d9b586c665ba94d7a8e3dc4e120e4eb95e142f67d1",
+   "license": "collection"
+  },
+  "psfrag": {
+   "sha256": "1f75c7b2da2638abab284c26e1864aff74b26e3ae65fbbd569329feb2560d3fe",
+   "license": "other-free"
+  },
+  "pslatex": {
+   "sha256": "ec842fa032455ab21a57f3469e62adc6ac928ea969e968c1d31d07b0a1ef2c3f",
+   "license": "lppl"
+  },
+  "psnfss": {
+   "sha256": "3ad64e1bc9117d44de82455174d47e2eb9e38e24d795fce0f71d062cf82a350e",
+   "license": "lppl"
+  },
+  "pspicture": {
+   "sha256": "35cbf289734c9b647f2d8b17df23cbc077e224c6b897763072f6c0c774a1af6f",
+   "license": "lppl"
+  },
+  "qrcode": {
+   "sha256": "e08376a81013459b1f5a604bd0a638c779741e412c696582c71ba25766a28dd7",
+   "license": "lppl1.3"
+  },
+  "ragged2e": {
+   "sha256": "d19a4dbc657f092eb001c7aacba25682a7d76d4f0e2d773c377be5121fe06afb",
+   "license": "lppl1.3c"
+  },
+  "rcs": {
+   "sha256": "1971c0f157538299f1abae3473f0f25ad4530303ff16da9b4d2145db30a68fbb",
+   "license": "gpl"
+  },
+  "refcount": {
+   "sha256": "9b9838e9687ef12840a924f5b29ccf165c2155efcfdacede60b1cd1164cfdff9",
+   "license": "lppl1.3"
+  },
+  "rerunfilecheck": {
+   "sha256": "7151cc441ce47e7a3734042e95eedec5cf00052d421dca1c43747e56938c4e42",
+   "license": "lppl1.3c"
+  },
+  "sansmath": {
+   "sha256": "49875422997f8f326b51545553489e852ba03575782111f656729f07fe12f8c8",
+   "license": "pd"
+  },
+  "section": {
+   "sha256": "7510c98ce653d07e6723207aebfdb7e68c737901cca292af8f7964f058f309bf",
+   "license": "lppl"
+  },
+  "seminar": {
+   "sha256": "84d07c9b9c3c80672933768737da94ed113c70afcd6e12eeca09369e1e78bb0f",
+   "license": "lppl1.2"
+  },
+  "sepnum": {
+   "sha256": "1d0056a39ac24f7f529ed3e09f87e2a9e049f10db50d859f85356a2d2774729c",
+   "license": "lppl"
+  },
+  "setspace": {
+   "sha256": "53bffec9151d0c223fdfec937f0b03b0432388a1bc4a3a704fa1e60ccd0e3eb3",
+   "license": "lppl1.3"
+  },
+  "siunitx": {
+   "sha256": "4d086f43a39f82d5281ec7bdf45ea1d8e274910a9f46dda44c90424cde020076",
+   "license": "lppl1.3c"
+  },
+  "soul": {
+   "sha256": "0666939107971d1b0dfc3f085506dee47185d072bdd94660c600bab8ee1fff53",
+   "license": "lppl1.3"
+  },
+  "standalone": {
+   "sha256": "df939a813579830d64a2b88bbd9f5f4b2b49e915957b93968e1f269a264d9b08",
+   "license": "lppl1.3"
+  },
+  "stmaryrd": {
+   "sha256": "9dfa362170e75d8404317659eeda2f2616d1cb62d9102843cc827072ed136686",
+   "license": "lppl"
+  },
+  "stringenc": {
+   "sha256": "910f27c18f38db2ba13ed50311e2c4377c16752b918e8cf836f07beda33c7fde",
+   "license": "lppl1.3"
+  },
+  "subfig": {
+   "sha256": "957dc6a95e694cfc0876dc6529395c47dc616271e2decfaee7518958c6e20021",
+   "license": "lppl"
+  },
+  "subfiles": {
+   "sha256": "b72ae630cafb44c2d5e5b4d2d6a5e3b669b09ebe6d5e2e831f949cb6b1a065e6",
+   "license": "lppl1.3"
+  },
+  "substr": {
+   "sha256": "72a095e0c9eb9d95db09578a0acc09bd92340bc03ca37c5cca0c0bb3daeb1756",
+   "license": "lppl1"
+  },
+  "symbol": {
+   "sha256": "c6b615bf830b8260a18f26a2aedd406c0e3aa9a24831cc1b2bc73be1774a669b",
+   "license": "gpl"
+  },
+  "tcolorbox": {
+   "sha256": "8d2c41aea08d251724b560252877c3750c3450dfd5696afd941803959a57a107",
+   "license": "lppl1.3"
+  },
+  "tex-ini-files": {
+   "sha256": "0ac5d5dd7435c03db1970fe6dec03d441584386d4f303aaf0ca46a4234fc957a",
+   "license": "pd"
+  },
+  "texlive-scripts": {
+   "sha256": "7d0f0d1285c9886137307d050a1ff784a7c47dd268dc16dec3a9770d97165950",
+   "license": "see TeX Live"
+  },
+  "textcase": {
+   "sha256": "cd982b8c76b1ce082d75a261a54fa85abdc5378761a7df11d7a53d7d9c771871",
+   "license": "lppl"
+  },
+  "textpos": {
+   "sha256": "0948cc29ff8bcea56667362073c96c8ae381c4d719ede44690885fbb24439e36",
+   "license": "lppl1.3c"
+  },
+  "thmtools": {
+   "sha256": "599a16a64e657e7a327ad94778711a3474fc9faacadc57e36899805becf7455a",
+   "license": "lppl1.3c"
+  },
+  "threeparttable": {
+   "sha256": "c9d76ddda622d461d30b31d4c465beffac75d689a5e443275451db46d18cd9e7",
+   "license": "other-free"
+  },
+  "thumbpdf": {
+   "sha256": "8e0a3dcae3f8b41f9492a29817830e354fc261e913e70894412efa5796a84ccc",
+   "license": "lppl1.3"
+  },
+  "times": {
+   "sha256": "55f6097b5685a22a3ec1db61ae372ffe00b25d622ed4ee3d010cd8a037e48a00",
+   "license": "gpl"
+  },
+  "titlesec": {
+   "sha256": "5af4e3f6c2f677a65de1b81c9c3707d0117de56d4d596fbcb4734f6ceb3908ac",
+   "license": "mit"
+  },
+  "tocbibind": {
+   "sha256": "1e3bd45915dcc6bb6aac4faf534820aa12d1718b9279358a1b467698014e18c6",
+   "license": "lppl"
+  },
+  "tocloft": {
+   "sha256": "1dc3a1c765503751b55769d8d140e76b675bfcf655cc6a803b7441bddb638512",
+   "license": "lppl1.3c"
+  },
+  "todonotes": {
+   "sha256": "eca0e399ae78bf81a1a75666a75d6f44732c56cc9f07e9e86af6820c27243983",
+   "license": "lppl1.3"
+  },
+  "tools": {
+   "sha256": "cb3cced7a3ab923bb066ff1e0a14f79e1a02b8b248e4cfb4338079399badded2",
+   "license": "lppl1.3c"
+  },
+  "tracklang": {
+   "sha256": "fce590bf0b5a56e636dce9825b865bd21817d61e36d6f2060a769cf55ed1add0",
+   "license": "lppl1.3"
+  },
+  "translator": {
+   "sha256": "8062834ab6c17dc03624211496fe5e8b3204217de699ea5fe96986aaff9baebd",
+   "license": "lppl gpl"
+  },
+  "trimspaces": {
+   "sha256": "7fef322711a6d50b787a3db74f639256a63ccdf67a89aefbfb8c3377ad053d1b",
+   "license": "lppl"
+  },
+  "txfonts": {
+   "sha256": "a9b6a0ea36586461b7541fb852c5c66054b08e70ab14db94ee0e0c48945ef62b",
+   "license": "gpl"
+  },
+  "typehtml": {
+   "sha256": "3c946908886ea81680f0e183973f3cc501bed22b4d5220b77c09dd629f8ec557",
+   "license": "lppl"
+  },
+  "ucharcat": {
+   "sha256": "5495bc40919797f884b4e3a9ff1556b7203f980fa310a8de268eaa2483c70906",
+   "license": "lppl"
+  },
+  "ulem": {
+   "sha256": "4b1a8c3591debba67055760ce3e8ee35f425507608237d4f2739839e0f4e89ea",
+   "license": "other-free"
+  },
+  "underscore": {
+   "sha256": "ea5d3efdc47fb6866d3b012accef608a03352e1ed7c87540292be5e0faa20177",
+   "license": "lppl"
+  },
+  "unicode-data": {
+   "sha256": "5d1d3516a96246cfbace7457628e285a24df3b3ad77ea9d619bf8c46451ae6d6",
+   "license": "lppl1.3c other-free"
+  },
+  "uniquecounter": {
+   "sha256": "de36d77fb93b72e908a4898c859268ac3cc35d120dc348e5fa63de4f4cc0b361",
+   "license": "lppl1.3"
+  },
+  "units": {
+   "sha256": "b3fede4422cde0f770cf42120fcb10473c8b8b5439f8a96f4970880f45d6a022",
+   "license": "gpl"
+  },
+  "upquote": {
+   "sha256": "2f293f19edaa3bd43394ae9bc689a6c21025a8c44a0dc884342ced80f19294e6",
+   "license": "lppl1.2"
+  },
+  "url": {
+   "sha256": "80a625036ee0bcf433191e8bc1a921fcab1e010f87ae10e3e536c9b583317097",
+   "license": "lppl"
+  },
+  "urlbst": {
+   "sha256": "120f206da2d5168c199ab79c6c4519d6755ffaf12f9c6bfed47482ce70eff08b",
+   "license": "gpl2 lppl"
+  },
+  "wrapfig": {
+   "sha256": "4fa783e861cbed8d88ea65b45cb297e8f810a11f30c789ca5cff96a161bd1aa2",
+   "license": "lppl"
+  },
+  "xcolor": {
+   "sha256": "9db9fc23f7f640b8bc7a8844e60fd4c03110dd24c4393a5808c89647e5904a96",
+   "license": "lppl1.3c"
+  },
+  "xfor": {
+   "sha256": "531d05a91141672cf5ec785307e60648e29b0de5c082ffdb984445e146247eec",
+   "license": "lppl"
+  },
+  "xfrac": {
+   "sha256": "03948d82d5080ec9af1c9745e344d82d344242b8ade37cf730f5686938003efe",
+   "license": "lppl1.3c"
+  },
+  "xifthen": {
+   "sha256": "a5c61ba0cb30e2e5fa3fcf1eb04f53c5bcf2321c22b0fcda26068b7d3e3c2165",
+   "license": "lppl"
+  },
+  "xkeyval": {
+   "sha256": "eeea07c678646976125856fb2ab3ad3dc7b9d4f62abff764739d5b02725063e8",
+   "license": "lppl1.3"
+  },
+  "xpatch": {
+   "sha256": "4c92477703e1ea016422bcab2cd355d9b05fee9e5981c30964bd90d8e83c6e95",
+   "license": "lppl1.3"
+  },
+  "xstring": {
+   "sha256": "02f71cefc2bc50481f6aac7ef2faf60eeb6656cc19f9dff000e8f559b5635e85",
+   "license": "lppl1.3c"
+  },
+  "zapfding": {
+   "sha256": "7c95b0011067228c4395aef990d92e190a66f825f6f3fb5bf09a738893b47ece",
+   "license": "gpl"
+  },
+  "zref": {
+   "sha256": "d4a0d09c1f4542e26c27744700941f2405b86a6f58847dac3547ba439b667f84",
+   "license": "lppl1.3c"
+  }
+ },
+ "maps": [
+  "charter.map",
+  "cm-super-t1.map",
+  "cm-super-t2a.map",
+  "cm-super-t2b.map",
+  "cm-super-t2c.map",
+  "cm-super-ts1.map",
+  "cm-super-x2.map",
+  "cm.map",
+  "cmextra.map",
+  "cmtext-bsr-interpolated.map",
+  "cyrillic.map",
+  "dummy-space.map",
+  "euler.map",
+  "fpls.map",
+  "latxfont.map",
+  "lm.map",
+  "mathpple.map",
+  "newtx.map",
+  "pazo.map",
+  "stmaryrd.map",
+  "symbols.map",
+  "txfonts.map",
+  "ucr.map",
+  "uhv.map",
+  "upl.map",
+  "usy.map",
+  "utm.map",
+  "utopia.map",
+  "uzd.map"
+ ],
+ "hyphenation": [
+  "AddHyphen \tname=ukenglish synonyms=british,UKenglish \tlefthyphenmin=2 \trighthyphenmin=3 \tfile=loadhyph-en-gb.tex \tfile_patterns=hyph-en-gb.pat.txt \tfile_exceptions=hyph-en-gb.hyp.txt",
+  "AddHyphen \tname=usenglishmax \tlefthyphenmin=2 \trighthyphenmin=3 \tfile=loadhyph-en-us.tex \tfile_patterns=hyph-en-us.pat.txt \tfile_exceptions=hyph-en-us.hyp.txt"
+ ]
+}

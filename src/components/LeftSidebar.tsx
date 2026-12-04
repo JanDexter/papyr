@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react';
+import { isTauri } from '../api';
+import { useAppStore } from '../store/useAppStore';
+import { matchesQuery } from '../lib/search';
+import { pickAndImportPdfs } from '../lib/pickPdfs';
+import type { AppView } from '../App';
+
+interface Props {
+  activeView: AppView;
+  onNavigate: (v: AppView) => void;
+}
+
+const NAV_ITEMS = [
+  { view: 'dashboard' as AppView, icon: 'dashboard',    label: 'Dashboard' },
+  { view: 'library'   as AppView, icon: 'library_books', label: 'Library' },
+  { view: 'notes'     as AppView, icon: 'description',   label: 'Notes' },
+  { view: 'graph'     as AppView, icon: 'account_tree',  label: 'Knowledge Graph' },
+  { view: 'latex'     as AppView, icon: 'functions',     label: 'LaTeX Editor' },
+];
+
+export function LeftSidebar({ activeView, onNavigate }: Props) {
+  const { documents: allDocuments, importPdf, activeDocument, setActiveDocument, searchQuery } = useAppStore();
+  // Filtered in step with LibraryView, so the sidebar list and the document
+  // grid never disagree about what the current search matches.
+  const documents = allDocuments.filter(d => matchesQuery(searchQuery, d.title, d.author, d.year));
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | undefined;
+    import('@tauri-apps/api/webview').then(({ getCurrentWebview }) => {
+      getCurrentWebview().onDragDropEvent((event) => {
+        if (event.payload.type === 'drop') {
+          setDragging(false);
+          event.payload.paths
+            .filter((p: string) => p.toLowerCase().endsWith('.pdf'))
+            .forEach((p: string) => importPdf(p).catch(console.error));
+        } else if (event.payload.type === 'over') {
+          setDragging(true);
+        } else {
+          setDragging(false);
+        }
+      }).then(fn => { unlisten = fn; }).catch(console.error);
+    }).catch(console.error);
+    return () => unlisten?.();
+  }, [importPdf]);
+
+  const openFilePicker = () => pickAndImportPdfs(importPdf);
+
+  return (
+    <aside className="left-sidebar">
+      {/* Main nav */}
+      <nav className="sidebar-nav" style={{ paddingTop: 16 }}>
+        {NAV_ITEMS.map(item => (
+          <button
+            key={item.view}
+            className={`nav-item ${activeView === item.view ? 'active' : ''}`}
+            onClick={() => onNavigate(item.view)}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>{item.icon}</span>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {/* PDF drop zone + document list (Library view only) */}
+      {activeView === 'library' && (
+        <>
+          <div
+            className={`drop-zone ${dragging ? 'dragging' : ''}`}
+            onClick={openFilePicker}
+          >
+            <span className="material-symbols-outlined drop-zone-icon">upload_file</span>
+            Drop PDFs here
+          </div>
+
+          {documents.length > 0 && (
+            <>
+              <div style={{ padding: '4px 16px 6px', fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--secondary)' }}>
+                Documents
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto' }}>
+                {documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className={`lib-item ${activeDocument?.id === doc.id ? 'active' : ''}`}
+                    onClick={() => setActiveDocument(doc)}
+                  >
+                    <span className="material-symbols-outlined lib-item-icon" style={{ fontSize: 16 }}>picture_as_pdf</span>
+                    <div>
+                      <div className="lib-item-title">{doc.title}</div>
+                      <div className="lib-item-meta">{doc.author} · {doc.year}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {/* Footer nav */}
+      <div className="sidebar-footer">
+        <button className="nav-item" onClick={() => onNavigate('latex')}>
+          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>psychology</span>
+          <span>AI Insights</span>
+        </button>
+        <button className="nav-item" onClick={() => onNavigate('latex')}>
+          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>format_quote</span>
+          <span>Citations</span>
+        </button>
+      </div>
+    </aside>
+  );
+}

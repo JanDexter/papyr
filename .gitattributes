@@ -1,0 +1,14 @@
+# wasm-pack output is committed so Cloudflare Pages can build the site
+# without a Rust toolchain. Line-ending conversion must not touch it: CI
+# diffs the generated glue to catch staleness, and a CRLF round-trip on
+# Windows would fail that check for a reason that is not staleness.
+src/wasm/** -text
+src/wasm-node/** -text
+
+# Shell scripts run inside Linux containers (deploy/backup.sh, #112); a
+# CRLF checkout on Windows would break them under sh.
+*.sh text eol=lf
+
+# Licence texts are hashed in SOURCES.txt and shipped verbatim (#35): no
+# line-ending conversion on checkout, or a Windows build changes them.
+scripts/texlive/licenses/*.txt -text

@@ -1,0 +1,36 @@
+[package]
+name = "papyr-app"
+version = "0.2.0-beta.1"
+license = "AGPL-3.0-only"
+description = "Papyr — Research & Thesis Writing"
+authors = ["Jan Dexter"]
+edition = "2021"
+
+[lib]
+name = "papyr_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Parsing and document logic shared with the browser and Worker builds.
+papyr-core = { path = "../papyr-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.31", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+sha2 = "0.11.0"
+base64 = "0.23.0"
+keyring = "4"
+tauri-plugin-updater = "2"
+urlencoding = "2"
+open = "5"
+rand = "0.8"
+url = "2"

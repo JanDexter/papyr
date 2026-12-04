@@ -1,0 +1,24 @@
+# HTTPS in front of the Papyr container (#99). Used by the `https` profile
+# in docker-compose.yml; DOMAIN comes from the environment.
+#
+# Caddy gets and renews a Let's Encrypt certificate for DOMAIN. For
+# DOMAIN=localhost it uses its own local CA instead, which is how the
+# end-to-end run tests HTTPS without a public name.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers keep to HTTPS for this host for a year. Secure links only
+		# work in a secure context, so plain HTTP is never wanted here.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# The relay's metrics are for a scraper on this machine or the Compose
+	# network (papyr:8787), never the internet, even with METRICS_TOKEN set
+	# (#112). Refused here so a leaked token is not enough.
+	respond /metrics* 404
+
+	# WebSocket upgrades on /rooms/… pass through as well.
+	reverse_proxy papyr:8787
+}

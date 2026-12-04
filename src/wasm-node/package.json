@@ -1,0 +1,15 @@
+{
+  "name": "papyr-core",
+  "collaborators": [
+    "Jan Dexter"
+  ],
+  "description": "Parsing and document analysis shared by the Papyr desktop, web and server builds",
+  "version": "0.1.0",
+  "files": [
+    "papyr_core_bg.wasm",
+    "papyr_core.js",
+    "papyr_core.d.ts"
+  ],
+  "main": "papyr_core.js",
+  "types": "papyr_core.d.ts"
+}

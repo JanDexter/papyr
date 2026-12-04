@@ -1,0 +1,352 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  # The desktop release (#111) runs in three stages so that installed copies
+  # never see half a release:
+  #   1. release:  create the GitHub release as a draft.
+  #   2. desktop:  build and upload Windows, macOS and Linux in parallel.
+  #   3. publish:  write latest.json from the uploaded signatures, then
+  #                publish the draft.
+  # The updater endpoint is /releases/latest/download/latest.json, which only
+  # resolves once a release is published, so until stage 3 finishes the
+  # previous release keeps serving updates.
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The installers are named after the version in tauri.conf.json, and
+      # latest.json after the tag. If they disagree the manifest would point
+      # at assets that do not exist, so stop before building anything.
+      - name: Tag matches the app version
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $version"
+            exit 1
+          fi
+
+      # Re-running the workflow for the same tag reuses the draft. A tag with
+      # a pre-release suffix (v0.2.0-beta.1) is marked as a pre-release, as
+      # the earlier releases were.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists; reusing it"
+            exit 0
+          fi
+          flags=(--draft --verify-tag --title "Papyr $GITHUB_REF_NAME" --generate-notes)
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
+  desktop:
+    needs: release
+    permissions:
+      contents: write
+    strategy:
+      # One platform failing should not cancel the others' logs. The publish
+      # job needs all three, so a partial release is never published.
+      fail-fast: false
+      matrix:
+        include:
+          # NSIS only. WiX (MSI) rejects pre-release versions that are not
+          # numeric, such as 0.2.0-beta.1 (#101).
+          - platform: windows
+            os: windows-latest
+            args: --bundles nsis
+            bundle: target/release/bundle
+          # One universal binary for Intel and Apple silicon. "app" produces
+          # the .app.tar.gz the updater installs, "dmg" the download.
+          - platform: macos
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            bundle: target/universal-apple-darwin/release/bundle
+          # 22.04 rather than latest: an AppImage only runs on systems whose
+          # glibc is at least as new as the one it was built against.
+          - platform: linux
+            os: ubuntu-22.04
+            args: --bundles appimage,deb
+            bundle: target/release/bundle
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # WebKitGTK and the rest of the Tauri v2 Linux prerequisites, plus
+      # D-Bus for the keyring crate's Secret Service backend.
+      - name: Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            libdbus-1-dev pkg-config
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      # The version comes from rust-toolchain.toml (1.95.0); this installs
+      # rustup's defaults, the toolchain file decides what cargo runs.
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+
+      # A universal binary links an x86_64 and an aarch64 build, and the
+      # pinned toolchain only lists the wasm target.
+      - name: macOS targets
+        if: matrix.platform == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: .
+          key: ${{ matrix.platform }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # Code signing (#111). Each platform signs only when its secrets are
+      # set, and otherwise says so and carries on: an unsigned build still
+      # installs, behind an OS warning. The updater signature is separate
+      # and always required (see the build step).
+      - name: Windows code signing
+        if: matrix.platform == 'windows'
+        id: winsign
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            Write-Output "unsigned build: WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD are not set, so the installer is not Authenticode-signed"
+            exit 0
+          }
+          # Tauri's documented flow: import the PFX into the user store and
+          # give the bundler its thumbprint; signtool then signs the app and
+          # the installer with a timestamp.
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          $config = Join-Path $env:RUNNER_TEMP 'tauri.windows-sign.json'
+          @{ bundle = @{ windows = @{
+            certificateThumbprint = $cert.Thumbprint
+            digestAlgorithm = 'sha256'
+            timestampUrl = 'http://timestamp.digicert.com'
+          } } } | ConvertTo-Json -Depth 4 | Out-File -FilePath $config -Encoding utf8
+          "config=$config" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "signing with certificate $($cert.Subject)"
+
+      # The secrets stay in this step's env only (#101): the signing keys are
+      # never workflow- or job-level, so no other step or action sees them.
+      # Unset secrets arrive as empty strings, and Tauri treats an empty
+      # APPLE_* variable as set, so empty ones are removed before building.
+      - name: Build
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ matrix.platform == 'macos' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.platform == 'macos' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ matrix.platform == 'macos' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ matrix.platform == 'macos' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'macos' && secrets.APPLE_TEAM_ID || '' }}
+          WINDOWS_SIGN_CONFIG: ${{ steps.winsign.outputs.config }}
+        run: |
+          # With createUpdaterArtifacts on, a build without the updater key
+          # fails in the bundler with a less obvious message.
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set; installed copies would reject this release's updates"
+            exit 1
+          fi
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+
+          if [ "${{ matrix.platform }}" = macos ]; then
+            # Developer ID signing needs the certificate, its password and
+            # the identity; Tauri imports the certificate into a temporary
+            # keychain itself.
+            if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              echo "signing as $APPLE_SIGNING_IDENTITY"
+              # Notarization needs an Apple ID, an app-specific password and
+              # the team ID, and is only meaningful for a signed app.
+              if [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+                echo "unsigned build: APPLE_ID, APPLE_PASSWORD or APPLE_TEAM_ID is not set, so the app is signed but not notarized"
+                unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+              fi
+            else
+              echo "unsigned build: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD or APPLE_SIGNING_IDENTITY is not set, so the app is neither signed nor notarized"
+              unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            fi
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          if [ "${{ matrix.platform }}" = linux ]; then
+            # AppImage and deb have no OS-level signing that Linux desktops
+            # check; integrity for updates comes from the updater signature.
+            echo "unsigned build: Linux packages carry only the updater signature"
+          fi
+
+          extra=()
+          [ -n "$WINDOWS_SIGN_CONFIG" ] && extra=(--config "$WINDOWS_SIGN_CONFIG")
+          # The CLI comes from package-lock.json, so it matches the
+          # @tauri-apps/api version the frontend was built with.
+          npx tauri build ${{ matrix.args }} "${extra[@]}"
+
+      # Asset names must be unique across the release, and macOS names its
+      # updater archive just Papyr.app.tar.gz, so it gets the version and
+      # architecture added the way the other platforms name theirs.
+      - name: Collect the release assets
+        shell: bash
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -eo pipefail
+          shopt -s nullglob
+          version="${GITHUB_REF_NAME#v}"
+          out=release-assets
+          mkdir -p "$out"
+          case "$PLATFORM" in
+            windows)
+              cp "$BUNDLE"/nsis/*.exe "$BUNDLE"/nsis/*.exe.sig "$out"/ ;;
+            macos)
+              cp "$BUNDLE"/dmg/*.dmg "$out"/
+              cp "$BUNDLE"/macos/Papyr.app.tar.gz "$out/Papyr_${version}_universal.app.tar.gz"
+              cp "$BUNDLE"/macos/Papyr.app.tar.gz.sig "$out/Papyr_${version}_universal.app.tar.gz.sig" ;;
+            linux)
+              cp "$BUNDLE"/appimage/*.AppImage "$BUNDLE"/appimage/*.AppImage.sig "$out"/
+              cp "$BUNDLE"/deb/*.deb "$out"/
+              for s in "$BUNDLE"/deb/*.deb.sig; do cp "$s" "$out"/; done ;;
+          esac
+          ls -l "$out"
+          # Every platform must contribute a signed updater artifact.
+          sigs=("$out"/*.sig)
+          [ "${#sigs[@]}" -ge 1 ] || { echo "::error::no updater signature was produced"; exit 1; }
+
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # latest.json is written once, here, from the signatures every matrix
+      # job uploaded. Having each job edit a shared manifest on the release
+      # races, and the last writer drops the other platforms (#111). The
+      # script fails if a platform is missing.
+      - name: Write latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir sigs
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs
+          node scripts/release-latest-json.mjs --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir sigs --out latest.json
+          cat latest.json
+
+      - name: Upload latest.json and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" latest.json --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  # The self-hosted image (#99), so running Papyr needs no clone or build:
+  #   docker run -p 8787:8787 -v papyr-data:/data ghcr.io/jandexter/papyr:<version>
+  # amd64 and arm64, which covers most servers and a Raspberry Pi.
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags: the version (v1.2.3 -> 1.2.3 and 1.2), and latest unless it is
+      # a pre-release such as v0.2.0-beta.1.
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/papyr
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: |
+            latest=auto
+          # The repository is private, so the license is stated rather than
+          # left to detection; the image carries its source (#101).
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      # Nothing is pushed until the image passes a vulnerability scan (#101).
+      # amd64 is built into the local Docker engine for Trivy; the OS
+      # packages and node_modules are the same on arm64. The cache makes the
+      # push build below reuse these layers.
+      - name: Build for the scan
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: papyr-scan:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Fails on CRITICAL findings that have a fix available: those mean the
+      # pinned base digest or a dependency needs bumping before a release.
+      # Unfixed ones are reported upstream and cannot be acted on here.
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: papyr-scan:${{ github.sha }}
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Provenance and an SBOM are attached to the pushed image, so users can
+      # check what it was built from and what it contains.
+      - name: Build and push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

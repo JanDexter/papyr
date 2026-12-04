@@ -1,0 +1,524 @@
+<h1 align="center">Papyr</h1>
+
+<p align="center">
+  A local-first research and thesis-writing app: a PDF library with highlights, notes and citations, a multi-file LaTeX editor, local AI, and end-to-end encrypted co-editing on a server you run yourself.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.2.0--beta.1-blue?style=flat-square" alt="version 0.2.0-beta.1">
+  <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="AGPL-3.0">
+  <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
+</p>
+
+---
+
+## Contents
+
+- [What Papyr is](#what-papyr-is)
+- [Status](#status)
+- [Self-hosting](#self-hosting)
+  - [What you need](#what-you-need)
+  - [Option A: the published image](#option-a-the-published-image)
+  - [Option B: from a clone with Docker Compose](#option-b-from-a-clone-with-docker-compose)
+  - [Option C: without Docker](#option-c-without-docker)
+  - [HTTPS](#https)
+  - [Check that it works](#check-that-it-works)
+  - [Configuration](#configuration)
+  - [Monitoring and logs](#monitoring-and-logs)
+  - [Backups, upgrades and moving servers](#backups-upgrades-and-moving-servers)
+  - [Production checklist](#production-checklist)
+  - [Troubleshooting](#troubleshooting)
+- [Using Papyr](#using-papyr)
+  - [Sharing a document with secure links](#sharing-a-document-with-secure-links)
+  - [Local AI](#local-ai)
+  - [The desktop app](#the-desktop-app): [Desktop releases](#desktop-releases)
+- [Security model](#security-model)
+- [Development](#development)
+- [Open Core & Contributing](#open-core--contributing)
+- [Project layout](#project-layout)
+- [License](#license)
+
+---
+
+## What Papyr is
+
+| Feature | Web (self-hosted) | Desktop (Windows) |
+|---|---|---|
+| **PDF library**: import, read, page, zoom | ✓ (stored in the browser) | ✓ (stored on disk, SQLite) |
+| **Highlights, notes and citations** from a text selection, BibTeX export | ✓ | ✓ |
+| **Notes view, global search, knowledge graph** | ✓ | ✓ |
+| **LaTeX editor**: CodeMirror, multi-file projects | ✓ | ✓ |
+| **Compile LaTeX to PDF**, with a live preview | ✓ (pdfLaTeX and BibTeX in the browser, from TeX files your server provides; [limits](#status)) | ✓ (your local `pdflatex`) |
+| **Secure links**: end-to-end encrypted co-editing of LaTeX projects | ✓ | ✓ |
+| **Local AI**: sidebar chat, expanding notes, synthesis over your notes | ✓ | ✓ |
+| **Export** the whole workspace | ✓ | ✓ |
+
+**Everything stays on your devices** unless you share a document. A self-hosted page contacts no one but your own server, and the local AI server if you configure one. Fonts and icons ship with the app.
+
+---
+
+## Status
+
+**0.2.0-beta.1, the first self-hosted release.** Self-hosting is now the way to run Papyr with others: the hosted service that used to run at `papyr.jandexter.me` has been shut down. The release image is public; the source repository is private for now, so building from a clone (option B) needs access to it.
+
+What is tested on every change (CI) or before each release:
+
+- The web app and relay as one Docker image: built, started and tested in CI. The end-to-end suite runs against it, checking security headers, that no third party is contacted, the editor, secure links (editors, viewers, replaced links), export and reload.
+- The full self-hosted suite with real PDFs and a local model (Qwen2.5-0.5B on llama.cpp, CPU), over plain HTTP and over HTTPS through Caddy.
+- The desktop app end to end: the real app with native file dialogs, SQLite, `pdflatex` with the preview, local AI through Rust, and a secure link with a browser collaborator.
+- Relay load: 80 editors typing in 20 documents, edits arrive in a median of 144 ms (p99 200 ms) with about 45 MB of memory.
+
+Known limits:
+
+- **Compiling in the browser uses a fixed subset of TeX Live** ([#35](../../issues/35), [details](docs/browser-latex.md)): pdfLaTeX and BibTeX, 232 packages chosen for articles and theses. A package outside them fails with a message saying so; you can add its files to the project. There is no Biber (a project using biblatex's default backend is refused with the way out: `backend=bibtex`, natbib, or the desktop app), no XeTeX or LuaTeX (so no `fontspec`), and no shell escape (so no `minted`). The first compile downloads the engine and LaTeX format (3.7 MB compressed, once); after that the browser keeps them. The image is about 170 MB larger for the TeX files; build with `--build-arg TEXLIVE=0` to leave them out, and the app then says its server provides no compiler.
+- **Only LaTeX projects are shared.** PDFs, highlights and notes stay on each device.
+- **The web app stores projects in the browser** (IndexedDB). A joined secure-link project is copied there up to a share of the browser's free storage: at least 50 MB when that much is free, at most 256 MB and 1000 files. Past that, the editor says which files are not kept on this device; they stay in the shared project. Papyr asks the browser to keep its storage persistent. If the browser declines, it may clear the data under disk pressure, so export a copy or use the desktop app for work you cannot lose.
+- **The Windows installer is not code-signed**, so SmartScreen warns on first run, and the desktop app does not update itself yet. macOS and Linux builds work from source but are not tested.
+- **HTTPS has been tested with Caddy's local CA only**, not yet with a public domain and Let's Encrypt.
+
+---
+
+## Self-hosting
+
+A self-hosted Papyr is **one container**. It serves the web app and runs the **relay**, which carries end-to-end encrypted edits between people working on the same document. There is no database, no account system and no outside service. The relay stores only ciphertext it cannot read.
+
+### What you need
+
+- A machine with **Docker** and the **Compose plugin**, on Linux x86_64 or arm64 (a Raspberry Pi 4 works). Windows or macOS with Docker Desktop also works.
+- About **1 CPU core and 256 MB of RAM** for a group of a few dozen people, plus disk for the encrypted documents (a few MB each).
+- **For use from other machines:** a domain name pointing at the machine, and ports **80 and 443** open, for HTTPS. Browsers only allow the cryptography that secure links use on `https://` pages or on `localhost`.
+
+### Option A: the published image
+
+Each release publishes `ghcr.io/jandexter/papyr` for amd64 and arm64. Pulling it needs no account.
+
+**Try it on one machine:**
+
+```bash
+docker run -d --name papyr \
+  -p 127.0.0.1:8787:8787 \
+  -v papyr-data:/data \
+  --restart unless-stopped \
+  ghcr.io/jandexter/papyr:0.2.0-beta.1
+# open http://localhost:8787
+```
+
+`127.0.0.1:` keeps it to this machine. Other machines need HTTPS anyway, which the next setup adds.
+
+**Run it for a group, with HTTPS.** Make a folder with these two files:
+
+`docker-compose.yml`
+
+```yaml
+services:
+  papyr:
+    image: ghcr.io/jandexter/papyr:0.2.0-beta.1
+    restart: unless-stopped
+    environment:
+      # Recommended on the internet: only people who know this token can
+      # use your relay (see below).
+      RELAY_ACCESS_TOKEN: ${RELAY_ACCESS_TOKEN:-}
+      # Only Caddy can reach the relay here, so the client address Caddy
+      # puts in X-Forwarded-For can be trusted for the per-IP limit.
+      TRUST_PROXY: "1"
+    volumes:
+      - papyr-data:/data
+    # Hardening: the relay writes only to /data and needs no privileges.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on: [papyr]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  papyr-data:
+  caddy-data:
+```
+
+`Caddyfile`
+
+```caddyfile
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# Metrics are for this machine, not the internet.
+	respond /metrics* 404
+	reverse_proxy papyr:8787
+}
+```
+
+Then start it:
+
+```bash
+DOMAIN=papyr.example.org docker compose up -d
+# open https://papyr.example.org
+```
+
+Caddy gets and renews a Let's Encrypt certificate on its own. Put `DOMAIN=…` in a `.env` file next to `docker-compose.yml` so you do not have to type it again.
+
+**Keep the relay to your group (recommended).** Without a token, anyone who can reach your server can store encrypted documents on it, up to the storage caps. Add a token to `.env`:
+
+```bash
+echo "RELAY_ACCESS_TOKEN=$(openssl rand -hex 16)" >> .env
+docker compose up -d
+```
+
+Then, in Papyr, set **Settings → Secure links → Relay** to `wss://papyr.example.org/?t=<your token>`. The token becomes part of every link you create, so only people you send links to can use the relay.
+
+Image tags: each release is tagged with its version, such as `0.2.0-beta.1`. Stable releases (from 0.2.0 on) also get `0.2` and `latest`.
+
+### Option B: from a clone with Docker Compose
+
+```bash
+git clone https://github.com/JanDexter/papyr.git
+cd papyr
+
+# One machine:
+docker compose up -d
+# open http://localhost:8787
+
+# Or with HTTPS for a group (uses deploy/Caddyfile):
+DOMAIN=papyr.example.org docker compose --profile https up -d
+# open https://papyr.example.org
+```
+
+This builds the image from the source you have checked out. The `https` profile adds Caddy as in option A.
+
+### Option C: without Docker
+
+Node.js 20 or newer:
+
+```bash
+npm ci
+VITE_SELF_HOSTED=1 VITE_RELAY_URL=same-origin npm run build
+(cd relay && npm ci --omit=dev)
+STATIC_DIR=dist DATA_DIR=./relay-data PORT=8787 node relay/server.mjs
+```
+
+Run it under a process manager (systemd, pm2) and put a reverse proxy with HTTPS in front (see below).
+
+**A relay only, for desktop users:** the desktop app has its own interface, so a relay for it needs no web build: `node relay/server.mjs`, or the image with `STATIC_DIR=` left empty.
+
+### HTTPS
+
+Caddy (options A and B) is the tested setup. Any reverse proxy works if it:
+
+- **forwards WebSocket upgrades** on `/rooms/…` (the encrypted edits travel over them);
+- sends **HSTS** and **compresses** responses, because the relay does neither itself;
+- leaves the relay's own security headers (`Content-Security-Policy` and the rest) in place.
+
+An nginx example:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 1h;
+}
+add_header Strict-Transport-Security "max-age=31536000" always;
+gzip on;
+gzip_types text/css application/javascript application/wasm;
+```
+
+### Check that it works
+
+```bash
+curl -s https://papyr.example.org/healthz                        # → ok
+curl -sI https://papyr.example.org/ | grep -i content-security   # the CSP is there
+```
+
+Then, in two browsers (or a normal and a private window):
+
+1. Open your Papyr, go to **LaTeX Editor**, write something, choose **Secure link**, then **Create links**.
+2. Open the **Can edit** link in the other browser and choose **Open document**.
+3. Type in either window: the text appears in the other within a fraction of a second. The status next to the file tabs shows **Synced**.
+
+### Configuration
+
+Environment variables of the container (or of `relay/server.mjs`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` / `HOST` | `8787` / `0.0.0.0` | Where the relay listens. |
+| `DATA_DIR` | `/data` in the image | Where the encrypted documents are stored. |
+| `STATIC_DIR` | the web app, in the image | Serve the web app from here. Empty means relay only. |
+| `RELAY_ACCESS_TOKEN` | empty | Require `?t=<token>`. Then the relay address in Papyr is `wss://your.host/?t=<token>`, and the token is part of every link. |
+| `ALLOWED_ORIGINS` | any | Comma-separated `Origin`s allowed to connect, for example `https://papyr.example.org`. |
+| `MAX_ROOM_BYTES` | 128 MiB | Storage cap per document. |
+| `MAX_TOTAL_BYTES` | 4 GiB | Storage cap for the whole relay. |
+| `MAX_UPDATE_BYTES` / `MAX_SNAPSHOT_BYTES` | 1 MiB / 16 MiB | Size caps per edit and per snapshot. |
+| `MAX_PEERS_PER_ROOM` / `MAX_CONNECTIONS` | 64 / 1000 | Connection caps. Connections still being set up count too. |
+| `MAX_CONNECTIONS_PER_IP` | 32 | Connections per client address; more get `429`. `0` turns the cap off. |
+| `TRUST_PROXY` | off (the Compose files here set `1`) | Set to `1` only behind a reverse proxy that appends the client address to `X-Forwarded-For` (Caddy does; in nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). The relay then counts the right-most entry as the client. Off, it ignores the header, which clients can write themselves. |
+| `MESSAGES_PER_SECOND` | 60 | Rate limit per connection. |
+| `METRICS_TOKEN` | empty | Turns on `GET /metrics`, which then needs `Authorization: Bearer <token>` (16+ characters). |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`. |
+| `LOG_CLIENT_IP` | off | `1` adds client addresses to logged connection rejects. |
+
+A relay without `RELAY_ACCESS_TOKEN` lets anyone who can reach it create documents, up to the storage caps. Set a token to keep it to your group.
+
+Build-time variables, for building the web app yourself: Open Core / self-hosted mode (no sign-in, no account features) is the default; set `VITE_SELF_HOSTED=0` or `VITE_EDITION=hosted` to opt in to hosted account features, `VITE_RELAY_URL` (the default relay; `same-origin` means the server the page came from), and `VITE_APP_URL` (the base of the links it hands out, if not where it is served).
+
+### Monitoring and logs
+
+- **Health:** `GET /healthz` answers `ok`. The image's healthcheck uses it.
+- **Metrics:** `GET /metrics` serves Prometheus metrics: connections, rooms
+  loaded and on disk, stored bytes against `MAX_TOTAL_BYTES`, frames by
+  kind, rejects by reason and status, dropped peers, bytes in and out,
+  memory and uptime. It is off unless `METRICS_TOKEN` is set (16+
+  characters). Then it needs `Authorization: Bearer <token>`:
+
+  ```bash
+  echo "METRICS_TOKEN=$(openssl rand -hex 24)" >> .env && docker compose up -d
+  curl -s -H "Authorization: Bearer <token>" http://127.0.0.1:8787/metrics
+  ```
+
+  Scrape it on the machine or the Compose network (`papyr:8787`). The
+  bundled `deploy/Caddyfile` answers `/metrics` with 404 even with the
+  token. With your own Caddyfile, add `respond /metrics* 404` before
+  `reverse_proxy`.
+- **Alerts worth setting:** relay down (`/healthz`), memory near
+  `mem_limit`, `stored_bytes` near `MAX_TOTAL_BYTES`, and a spike in
+  rejects. The PromQL is in
+  [`docs/self-hosting.md`](docs/self-hosting.md#monitoring).
+- **Logs:** one JSON object per line on stdout (`docker compose logs
+  papyr`), with `time`, `level`, `msg` and `event`. `LOG_LEVEL` filters
+  them. Tokens, keys, document contents and room ids never appear; a room
+  shows as a short hash. Client addresses appear only with
+  `LOG_CLIENT_IP=1`.
+
+### Backups, upgrades and moving servers
+
+**What is stored:** only ciphertext, in `/data` (the `papyr-data` volume). Each shared document is a `<room>.log` of encrypted edits and, once compacted, a `<room>.snap`. Every collaborator also holds the full document. If the relay loses a document, the next editor who opens it uploads it again.
+
+**Scheduled backups** (from a clone, option B): the `backup` profile snapshots the volume every 6 hours into `./backups/papyr-data-<UTC time>.tar.gz` and keeps the newest 28. It is safe while the relay runs. Change the schedule with `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEEP` and `BACKUP_DIR`.
+
+```bash
+mkdir -p backups && docker compose --profile backup up -d
+```
+
+Copy `backups/` off the machine as well. A one-off copy works with any setup: `docker compose cp papyr:/data ./papyr-backup-$(date +%F)`.
+
+**Restore** (stop the relay first; this replaces the volume's contents):
+
+```bash
+docker compose stop papyr
+BACKUP_FILE=papyr-data-20261123T105000Z.tar.gz docker compose --profile restore run --rm restore
+docker compose start papyr
+```
+
+On a new server, run `docker compose up -d papyr` once before restoring, so the volume is created with the relay as its owner.
+
+**Upgrade and roll back:** pin an exact version (`ghcr.io/jandexter/papyr:0.2.0-beta.1`, not `latest`) and note the one you are leaving. Take a backup, change the tag, then `docker compose pull && docker compose up -d`. To roll back, put the old tag back and `docker compose up -d`. From a clone, `docker tag papyr-selfhost papyr-selfhost:previous` before `git pull && docker compose up -d --build`, and `PAPYR_IMAGE=papyr-selfhost:previous docker compose up -d` rolls back. The room file format and the container user (uid 1000) have not changed between versions, so either direction reads the same volume. Open pages reconnect and catch up on their own; a reload picks up the new app.
+
+**Move to another server:** back up, restore on the new server, then point the domain at it. Links contain the relay's address, so they keep working if the address stays the same.
+
+### Production checklist
+
+- **HTTPS** in front (the `https` profile or your own proxy), with 8787 on loopback.
+- **`RELAY_ACCESS_TOKEN`** set, so only your group can use the relay.
+- **Backups** scheduled and copied off the machine, and one test restore done.
+- **Monitoring:** `METRICS_TOKEN` set, alerts for down, memory, storage and rejects, and `/metrics` returning 404 at the public address.
+- **Updates:** an exact image version pinned, the previous one kept, releases watched.
+- **Limits:** `mem_limit`, `MAX_TOTAL_BYTES` below the free disk, and capped container logs.
+
+More detail, including the metrics list, the capacity measurements and the wire format: [`docs/self-hosting.md`](docs/self-hosting.md).
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| "Secure links need this page to be served over HTTPS (or from localhost)" | Put the page behind HTTPS. |
+| A link opens but the document never loads; the status stays **Connecting…** | The proxy does not forward WebSocket upgrades on `/rooms/…`, or the relay address in **Settings → Secure links** is wrong. It should be `wss://your.host`. |
+| `caddy: set DOMAIN=your.host for the https profile` | Start with `DOMAIN=…` set, or put it in `.env`. |
+| Caddy cannot get a certificate | `DOMAIN` must resolve to this machine, and ports 80 and 443 must be reachable from the internet. |
+| Local AI: "Failed to fetch" or a CORS error | The model server does not allow the page's origin. For Ollama set `OLLAMA_ORIGINS=https://papyr.example.org`. `llama-server` allows any origin by default. |
+| `docker pull` says "denied" or "not found" | Check the tag (`0.2.0-beta.1`, no `v`). If the image is not public yet, log in first: `docker login ghcr.io` with a GitHub token that has `read:packages`. |
+
+---
+
+## Using Papyr
+
+### Sharing a document with secure links
+
+In the **LaTeX Editor**, choose **Secure link**, check the relay address (your server, prefilled), and choose **Start sharing**. Then invite each person with a link of their own:
+
+- Under **Invite someone**, say who it is for, choose **Can edit** or **Can view**, optionally an expiry, and choose **Create invite**.
+- Send the link to that person privately. It works once, and they get their own key when they open it. They appear under **People with access** with the name you gave them and their role, and see their role too.
+- To cut someone off, choose **Remove…** next to them. They are disconnected now and cannot connect again, and the document moves to a new key for everyone left. The dialog explains what that does not do: they keep the copy and keys they already had.
+- To stop, use **Stop sharing from this device**; someone who joined uses **Leave (keep a local copy)**.
+
+Documents shared with the older edit and view links keep working and are labelled as legacy. They have no list of people and cannot be revoked. Use **Switch to member access…** to move a legacy room to a new member-access room; the old links then show the document as it was, with no later edits. See [`docs/self-hosting.md`](docs/self-hosting.md#sharing-a-document).
+
+### Local AI
+
+Papyr talks to any server with the OpenAI-compatible chat API (`/v1/chat/completions`): [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or llama.cpp's `llama-server`. In **Settings → AI Engine**, choose **Local (Private)** and enter the server address and the model name:
+
+| Server | Address | Model example | Note |
+|---|---|---|---|
+| Ollama | `http://localhost:11434` | `llama3.2` | Set `OLLAMA_ORIGINS` to your Papyr's address for the web app. |
+| llama.cpp | `http://localhost:8080` | any name | `llama-server -m model.gguf`; add `-ngl 0` to run on the CPU only. |
+| LM Studio | `http://localhost:1234` | the loaded model | Enable the local server and CORS. |
+
+The browser calls the model server directly; nothing goes through your Papyr server. Small models work for the sidebar and for expanding notes. Larger ones give better syntheses.
+
+### The desktop app
+
+#### Desktop releases
+
+Each release on the [releases page](https://github.com/JanDexter/papyr/releases) has:
+
+| System | Download | Notes |
+|---|---|---|
+| Windows 10/11 (x64) | `Papyr_<version>_x64-setup.exe` | Per-user installer, no admin rights needed. |
+| macOS (Intel and Apple silicon) | `Papyr_<version>_universal.dmg` | Drag Papyr to Applications. |
+| Linux x64 | `Papyr_<version>_amd64.AppImage` or `Papyr_<version>_amd64.deb` | AppImage: `chmod +x` and run. The deb needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+). |
+
+The `.sig` and `.app.tar.gz` files on a release are for the built-in updater, not for downloading by hand.
+
+**Unsigned builds.** Until the project has a Windows code-signing certificate and an Apple Developer ID, the installers are not code-signed, and the operating system warns before the first launch:
+
+- Windows SmartScreen: **More info → Run anyway**.
+- macOS Gatekeeper: "Papyr cannot be opened because the developer cannot be verified." Right-click Papyr in Applications, choose **Open**, then **Open** again (on macOS 15, **System Settings → Privacy & Security → Open Anyway**).
+- Linux: no warning; AppImage and deb are not signed at the OS level on any distribution.
+
+The release workflow logs `unsigned build: <reason>` for each platform it could not sign.
+
+**Where data lives.** Your library, notes and projects are in `papyr.db` and the files next to it in `%APPDATA%\com.papyr.app` (Windows), `~/Library/Application Support/com.papyr.app` (macOS) or `~/.local/share/com.papyr.app` (Linux). Uninstalling leaves this folder alone; delete it yourself to remove everything. A Google sign-in is kept in the system keychain (Windows Credential Manager, macOS Keychain, Secret Service on Linux), not in that folder.
+
+**Auto-update status.** The app checks for a newer release once at launch and shows a banner only when one is found and its signature verifies. Two things stop that from working today:
+
+- The repository is private. The update manifest is a release asset, and GitHub refuses release downloads to anyone not signed in to an account with access, so the check fails on every installed copy. Papyr treats that as "no update": nothing is shown. Updates start working once releases are public, or once the endpoint in `src-tauri/tauri.conf.json` points at a public host that mirrors `latest.json` and the files it names.
+- The endpoint is GitHub's "latest release", which skips pre-releases. Beta tags such as `v0.2.0-beta.1` are published as pre-releases, so they are not offered as updates; install them by hand.
+
+On Windows, installing an update closes Papyr and runs the new installer. On macOS and Linux, the new version replaces the old one and the banner asks you to restart Papyr.
+
+#### Using the desktop app
+
+- **Compiling** uses your own TeX installation: install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org) so `pdflatex` is on `PATH`. Compiles run with `-no-shell-escape`, so a collaborator's file cannot run programs on your machine.
+- **Sharing:** in **Settings → Secure links**, set the relay to your server, `wss://papyr.example.org`. Desktop and browser users can edit the same document.
+- **Data** lives in `%APPDATA%\com.papyr.app` (Windows), `~/Library/Application Support/com.papyr.app` (macOS) or `~/.local/share/com.papyr.app` (Linux).
+
+---
+
+## Security model
+
+Each person who joins has an Ed25519 key of their own, made on their device. The owner's key signs a versioned list of members and their roles, and the relay and every peer enforce it. The content key (AES-256-GCM) never reaches the relay.
+
+- Every edit is **encrypted** before it leaves the device; the relay stores and forwards ciphertext only. Payloads are **padded** to size buckets first, so the relay sees roughly how much was sent, not keystroke sizes.
+- Every edit is **signed** by the member's own key; every peer and the relay drop anything from a key that is not an editor in the owner's list. View-only holds because of the keys, not because a server says so.
+- **The member list cannot be rolled back.** It carries a version that only goes up; the relay and the peers refuse an older one, and refuse a list the owner did not sign.
+- **Removal is real going forward.** Removing a member disconnects them at once, refuses them when they reconnect, and starts a new content key that is wrapped only for those who remain, so they cannot read what is written after. **They keep what they already had:** their copy of the document and the keys for everything up to their removal.
+- **Presence is signed.** Cursors and names are signed by the member's key; unknown or unsigned presence is dropped, and the name shown is the one the owner gave the person.
+- The relay checks that a client's key belongs to the room it asks for, refuses replayed snapshots, and caps storage, rate, connections per client address, and how much it will buffer for a client that stops reading.
+- **Untrusted input is handled as such:** names and colours from other people's cursors are validated, PDFs open with pdf.js script evaluation disabled, and nothing from a document is rendered as HTML.
+- The web app is served with a strict **Content Security Policy** (only its own scripts and WebAssembly, no third-party styles or fonts, no framing), plus `nosniff`, `no-referrer`, COOP and a Permissions-Policy.
+
+**Legacy links.** Rooms shared with the older `e1.`/`v1.` links keep working, without any of the member features: anyone with a link has its access, a link can be replaced but not revoked, and presence is unsigned and unpadded. New shares do not use them.
+
+**What it does not protect against.** Read this before sharing anything sensitive.
+
+- **A removed member keeps their copy and the old keys**, so everything written before removal. Removal protects what comes after.
+- **An invite is a secret until it is used.** Whoever opens it first gets the access; send it privately.
+- **The owner's device is the root of trust.** Lose the owner key and the room cannot be administered.
+- **An editor can damage the document** with legitimate edits. Keep backups; your local copy is one.
+- **The relay sees metadata:** who connects, when, their member keys and roles, and the timing and rough size of edits. It cannot read text, file names or project names.
+- **Device storage holds the keys** for your shared projects.
+
+The full threat model and wire format are in [`docs/self-hosting.md`](docs/self-hosting.md#how-it-is-secured).
+
+---
+
+## Development
+
+Requirements: **Node.js 20** (CI uses it; the unit tests need it), **Rust** (pinned by `rust-toolchain.toml`), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for the desktop app.
+
+```bash
+npm ci
+npm run dev                      # the Open Core web app on http://localhost:1420 (no sign-in gate)
+npm run tauri dev                # desktop app (needs pdflatex on PATH to compile)
+npm run relay                    # a relay on :8787 for local secure-link testing
+# For hosted/enterprise sign-in builds only: VITE_EDITION=hosted npm run dev
+```
+
+Tests:
+
+```bash
+npx vitest run                   # unit tests (jsdom)
+npx tsc --noEmit
+npm run test:e2e                 # Playwright against the dev server
+npm run test:e2e:selfhost        # the self-hosted build served by the relay
+npm run test:e2e:desktop         # the real desktop app (Windows; build it first: npm run tauri build -- --debug --no-bundle)
+npm run test:relay-load          # relay load test (ROOMS, PEERS, SECONDS, PAPYR_LOAD_RELAY)
+
+cargo test --workspace
+cargo test -p papyr-core --features jwt
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+The end-to-end suites read optional settings from the environment:
+
+| Variable | Meaning |
+|---|---|
+| `PAPYR_E2E_DIR` | Where builds, relay data and reports go. |
+| `PAPYR_EXAMPLES` | A folder of PDFs for the library tests; without one they are skipped. |
+| `PAPYR_LLAMA_SERVER` and `PAPYR_LLAMA_MODEL` | Start `llama-server` CPU-only for the AI tests. |
+| `PAPYR_LOCAL_AI_URL` | Or use a model server that is already running. |
+| `PAPYR_E2E_URL` | Test an install that is already up, such as the Docker image, instead of building one. |
+
+Conventions: every change has a GitHub issue and a branch named `issue-<N>-<slug>`; commits follow Conventional Commits with a scope (`fix(relay): …`); tests come first where practical.
+
+---
+
+## Open Core & Contributing
+
+Papyr is a **Rust-first Open Core** project licensed under `AGPL-3.0-only`. Browser LaTeX compilation and PDF rendering execute locally on the user's own machine resources, with zero server-side rendering or compilation.
+
+- [`docs/open-core.md`](docs/open-core.md) — Open Core vs. Commercial (`papyr-pro`) boundary, Rust-first architecture, local-machine rendering commitment, launch checklist, and roadmap.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — CLA terms, coding conventions, privacy/CSP rules, and verification checklist.
+
+---
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `src/` | The React 19 + TypeScript frontend (Vite). `src/api/` hides whether it runs in the browser (`web.ts`) or in the desktop app (`tauri.ts`). |
+| `src/p2p/` | Secure links: capabilities, encrypted and signed frames, the sync client, the project session. |
+| `relay/` | The relay (Node and `ws`): stores and forwards ciphertext, serves the web app. Its load test is in `relay/load/`. |
+| `deploy/Caddyfile` | HTTPS in front of the container. |
+| `Dockerfile`, `docker-compose.yml` | The self-hosted image and how to run it. |
+| `Cargo.toml` | Root Rust Cargo workspace uniting `papyr-core` and `src-tauri`. |
+| `src-tauri/` | The desktop app (Tauri v2, Rust): SQLite, `pdflatex`, local AI calls. |
+| `papyr-core/` | Shared Rust crate (log parsing, document logic, SyncTeX, BibTeX), also built to WebAssembly into `src/wasm*/`. |
+| `src/compiler/` | The in-browser compile pipeline: a worker running SwiftLaTeX's pdfTeX, the BibTeX and multi-pass sequence in `texEngine.ts`, the offline file cache ([#35](../../issues/35), [docs/browser-latex.md](docs/browser-latex.md)). |
+| `scripts/fetch-texlive.mjs`, `scripts/texlive/` | Fetches and builds the engine, TeX tree and LaTeX format, pinned by SHA-256 in `texlive-lock.json`. The Dockerfile runs it; for `npm run dev`, run it once to fill `public/texlive/` (ignored by git). |
+| `e2e/`, `e2e-selfhost/`, `e2e-desktop/` | Playwright suites: dev server, self-hosted install, desktop app. |
+| `docs/self-hosting.md` | The self-hosting reference: threat model, configuration, operations, wire format. |
+| `docs/open-core.md` | Open Core boundaries (`papyr` vs. `papyr-pro`), Rust-first architecture, local-resource rendering, and roadmap. |
+
+---
+
+## License
+
+Every image serves its own source code in `/source/` (`/source/README.txt` lists each archive: Papyr's own `papyr-source.tar.gz` and, in images with the in-browser TeX engine, the SwiftLaTeX source it was built from and Papyr's patch to it), with the license at `/LICENSE.txt` and the third-party notices at `/THIRD_PARTY_LICENSES.txt`; the app's About dialog links them.
+
+Papyr is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may run, study, change and share it. If you offer a modified version to others over a network, you must offer them its source as well.
+
+<p align="center">Built by <a href="https://github.com/JanDexter">Jan Dexter</a></p>

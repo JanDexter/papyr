@@ -1,0 +1,89 @@
+import type {
+  AiCompleteParams, Citation, CompileResult, Document, GoogleUser, Highlight, Note, ParsedMetadata, ProvenanceLink, Synthesis, TexProject,
+} from './types';
+
+/**
+ * Everything the frontend needs from a backend, named after the Rust
+ * commands they wrap. One implementation talks to Tauri today
+ * (./tauri.ts); a future remote/HTTP implementation for browser or
+ * multi-device sync can satisfy the same surface without touching any
+ * call site outside this directory.
+ */
+export interface PapyrApi {
+  // Documents
+  listDocuments(): Promise<Document[]>;
+  importPdf(path: string): Promise<Document>;
+  deleteDocument(id: string): Promise<void>;
+  openPdf(id: string): Promise<string>;
+  readPdfBytes(id: string): Promise<string>;
+  /** Store raw PDF data (base64) for a document. Used by browser file picker. No-op on Tauri. */
+  storeFileData(docId: string, base64: string): Promise<void>;
+  uploadDocumentBlob(id: string, serverUrl: string, token: string): Promise<string>;
+  downloadDocumentBlob(hash: string, serverUrl: string, token: string): Promise<string>;
+  parseDocumentMetadata(id: string, serverUrl: string, token: string): Promise<ParsedMetadata>;
+
+  // Highlights
+  listHighlights(docId?: string | null): Promise<Highlight[]>;
+  createHighlight(payload: Omit<Highlight, 'id' | 'createdAt'>): Promise<Highlight>;
+
+  // Provenance Links
+  createProvenanceLink(payload: Omit<ProvenanceLink, 'id' | 'createdAt'>): Promise<ProvenanceLink>;
+  listProvenanceLinks(highlightId?: string | null, texProjectId?: string | null): Promise<ProvenanceLink[]>;
+  deleteProvenanceLink(id: string): Promise<void>;
+
+  // Notes
+  listNotes(docId?: string | null): Promise<Note[]>;
+  createNote(payload: Omit<Note, 'id' | 'createdAt'>): Promise<Note>;
+  updateNote(id: string, content: string): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+
+  // Citations
+  listCitations(): Promise<Citation[]>;
+  createCitation(payload: Omit<Citation, 'id' | 'createdAt'>): Promise<Citation>;
+  deleteCitation(id: string): Promise<void>;
+  exportBibtex(): Promise<string>;
+
+  // LaTeX
+  createTexProject(name: string): Promise<TexProject>;
+  listTexProjects(): Promise<TexProject[]>;
+  readTexFile(projectId: string, filename: string): Promise<string>;
+  saveTexFile(projectId: string, filename: string, content: string): Promise<void>;
+  listTexFiles(projectId: string): Promise<string[]>;
+  createTexFile(projectId: string, filename: string): Promise<string>;
+  deleteTexFile(projectId: string, filename: string): Promise<void>;
+  compileLatex(projectId: string): Promise<CompileResult>;
+  /**
+   * The project's natively compiled PDF as base64 (#83). Desktop only: the
+   * backend resolves the file from the project's root file, so no path is
+   * passed. Rejects when there is no PDF, and always in the web build, which
+   * has no native compile to have produced one.
+   */
+  readCompiledPdf(projectId: string): Promise<string>;
+  /**
+   * Deletes the root file's auxiliary files (.aux, .bbl, .toc, ...) from the
+   * project directory and resolves to the names removed (#83). Desktop only;
+   * rejects in the web build, where nothing is compiled on disk.
+   */
+  cleanTexAux(projectId: string): Promise<string[]>;
+
+  // AI
+  aiComplete(params: AiCompleteParams): Promise<string>;
+
+  // Synthesis
+  getSynthesis(): Promise<Synthesis | null>;
+  saveSynthesis(content: string, noteCount: number): Promise<Synthesis>;
+
+  // Export
+  exportWorkspace(destPath: string): Promise<void>;
+
+  // Keyring (secure API key storage)
+  storeApiKey(provider: string, key: string): Promise<void>;
+  getApiKey(provider: string): Promise<string | null>;
+  deleteApiKey(provider: string): Promise<void>;
+  hasApiKey(provider: string): Promise<boolean>;
+
+  // Google Auth
+  googleSignIn(clientId: string, clientSecret: string): Promise<GoogleUser>;
+  googleRefreshToken(clientId: string, clientSecret: string): Promise<GoogleUser>;
+  googleSignOut(): Promise<void>;
+}

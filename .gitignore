@@ -1,0 +1,67 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Generated test fixtures — rebuild with:
+#   node scripts/make-bioinformatics-fixtures.mjs   (needs pdflatex)
+test-fixtures/*
+# ...except the small preview-sizing PDFs, which are committed: the tests
+# that read their page sizes run in CI, where there is no pdflatex (#84).
+!test-fixtures/latex-preview/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local agent/editor tooling and planning notes. Kept out of the repo
+# (and removed from its history): they are per-machine working notes, not
+# project source. Plans live in GitHub issues.
+.claude/
+.kiro/
+CLAUDE.md
+AGENTS.md
+plan.md
+new-implementation.md
+todo.md
+infra/TODO.md
+
+# WASM LaTeX engine assets (500+ MB, downloaded on-demand)
+public/compiler/
+
+# Playwright
+playwright-report/
+test-results/
+/target/
+papyr-core/target/
+
+# Relay data from running relay/server.mjs locally (#92)
+relay-data
+
+# Default BACKUP_DIR of the Compose backup service (#112).
+/backups/
+# The in-browser TeX engine and tree (#35): built by scripts/fetch-texlive.mjs,
+# hundreds of megabytes, never committed.
+public/texlive/
+.texlive-cache/

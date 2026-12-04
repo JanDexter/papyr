@@ -1,0 +1,34 @@
+[package]
+name = "papyr-core"
+version = "0.1.0"
+license = "AGPL-3.0-only"
+description = "Parsing and document analysis shared by the Papyr desktop, web and server builds"
+authors = ["Jan Dexter"]
+edition = "2021"
+
+[lib]
+# `cdylib` is what wasm-pack links for the browser build; `rlib` is what the
+# Tauri backend links against natively. Both come from one source tree, which
+# is the entire point of this crate.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The wasm bindings are behind a feature so a native `cargo test` or a Tauri
+# build never pulls in wasm-bindgen or its toolchain.
+wasm-bindgen = { version = "0.2", optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+
+# Token signing and verification, behind a feature for the same reason: the
+# browser build never verifies a JWT, so it should not carry the curve
+# arithmetic to do so. The auth Lambda and the Worker turn this on.
+ed25519-dalek = { version = "2", optional = true }
+base64 = { version = "0.22", optional = true }
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen", "dep:serde-wasm-bindgen"]
+jwt = ["dep:ed25519-dalek", "dep:base64"]
+

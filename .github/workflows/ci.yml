@@ -1,0 +1,284 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - master
+
+# Read-only token for every job (#101): CI checks code, it never writes to
+# the repository, packages or releases.
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # papyr-core compiles to WebAssembly and the frontend imports it, so
+      # the Rust toolchain is a build dependency of the JavaScript build.
+      # Version and targets come from rust-toolchain.toml.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master branch
+        with:
+          toolchain: "1.95.0"
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: .
+
+      # Pinned alongside rust-toolchain.toml so the generated glue is stable
+      # across runs; wasm-bindgen's output format changes between versions.
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: wasm-pack@0.15.0
+
+      # src/wasm and src/wasm-node are committed so Cloudflare Pages can
+      # build the site without a Rust toolchain. Rebuilding here does two
+      # things: it makes the tests below run against the current Rust source
+      # rather than whatever was committed, and it lets the glue be checked
+      # for drift.
+      #
+      # Only the generated JavaScript and .d.ts are diffed, not the .wasm.
+      # The binary is not reproducible across host platforms - wasm-opt emits
+      # different bytes on Linux and Windows for identical input - so diffing
+      # it would fail on the contributor's OS rather than on a real change.
+      # The glue is generated from the Rust API surface and is stable, so it
+      # catches the case that actually breaks a build: an exported function
+      # added, removed or renamed without the committed output being updated.
+      - name: Rebuild wasm
+        run: npm run build:wasm
+
+      - name: Check the committed wasm glue is not stale
+        run: |
+          git diff --exit-code -- 'src/wasm/*.js' 'src/wasm/*.d.ts'                                   'src/wasm-node/*.js' 'src/wasm-node/*.d.ts'             || (echo "::error::wasm glue is stale. Run 'npm run build:wasm' and commit the result." && exit 1)
+
+      # The Worker verifies tokens in WebAssembly (#45), which is the only
+      # reason jwt lives in a crate that targets wasm at all. Nothing built
+      # here calls it yet, so without this the day it stops compiling for
+      # wasm is the day Phase 5 starts, not the day it breaks.
+      - name: Check the jwt feature still compiles for wasm
+        working-directory: papyr-core
+        run: cargo check --target wasm32-unknown-unknown --features jwt
+
+      - name: Build (tsc + vite)
+        run: npm run build
+
+      - name: Run tests
+        run: npx vitest run
+
+      - name: Check paper sizes
+        run: node scripts/check-paper-sizes.mjs
+
+      - name: Check synthesis parse
+        run: node scripts/check-synthesis-parse.mjs
+
+  backend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: .
+          key: backend
+
+      - name: Workspace tests
+        run: cargo test --workspace
+
+      # The jwt module is behind a feature so the browser build does not
+      # carry curve arithmetic it never calls. Its tests only exist when the
+      # feature is on, and a test that never runs is not a test.
+      - name: Core tests (jwt)
+        run: cargo test -p papyr-core --features jwt
+
+      - name: Workspace clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Core clippy (jwt)
+        run: cargo clippy -p papyr-core --all-targets --features jwt -- -D warnings
+
+  # The self-hosted install as people run it (#99): the Docker image built
+  # and started with Compose, then checked from outside. Nothing else in CI
+  # builds the image, so a Dockerfile or relay regression would otherwise
+  # only show up on someone's server.
+  selfhost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compose files are valid, with and without the https profile
+        run: |
+          docker compose config -q
+          DOMAIN=papyr.example.org docker compose --profile https config -q
+
+      - name: Build and start the image
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 60); do curl -sf http://localhost:8787/healthz && break; sleep 1; done
+          curl -sf http://localhost:8787/healthz
+
+      - name: The app is served with its security headers
+        run: |
+          headers=$(curl -sfD - -o /dev/null http://localhost:8787/)
+          echo "$headers"
+          echo "$headers" | grep -qi "^content-security-policy:.*frame-ancestors 'none'"
+          echo "$headers" | grep -qi "^x-content-type-options: nosniff"
+
+      # The in-browser TeX engine and tree are built into the image by the
+      # Dockerfile's texlive stage (#35). Checked from outside: the manifest
+      # names the format, and the engine's WebAssembly has the right type.
+      - name: The image serves the TeX engine and tree
+        run: |
+          curl -sf http://localhost:8787/texlive/manifest.json | tee /tmp/manifest.json
+          grep -q '"format": "swiftlatexpdftex.fmt"' /tmp/manifest.json
+          curl -sfD - -o /dev/null http://localhost:8787/texlive/engine/swiftlatexpdftex.wasm | grep -qi "^content-type: application/wasm"
+          curl -sf -o /dev/null http://localhost:8787/texlive/pdftex/swiftlatexpdftex.fmt
+          curl -sf -o /dev/null http://localhost:8787/texlive/pdftex/amsmath.sty
+
+      # The engine is AGPL/GPL object code: the image must offer its source
+      # and carry the notices for it and for the TeX Live files (#35).
+      - name: The image offers the engine's source and carries its licences
+        run: |
+          # Files, not pipes: grep -q closing early would fail a pipeline under pipefail.
+          curl -sf -o /tmp/readme.txt http://localhost:8787/source/README.txt
+          grep -q "swiftlatex-v20022022-source.tar.gz" /tmp/readme.txt
+          curl -sf -o /tmp/swiftlatex.tar.gz http://localhost:8787/source/swiftlatex-v20022022-source.tar.gz
+          echo "1ce48c972ef7c4801f6c30b039da12e8b08cef02993a40374d7f1089f6643060  /tmp/swiftlatex.tar.gz" | sha256sum -c -
+          tar -tzf /tmp/swiftlatex.tar.gz > /tmp/swiftlatex.list
+          grep -q "pdftex.wasm/Makefile" /tmp/swiftlatex.list
+          curl -sf -o /tmp/patch.tar.gz http://localhost:8787/source/papyr-engine-patch.tar.gz
+          tar -tzf /tmp/patch.tar.gz > /tmp/patch.list
+          grep -q "patch-engine.mjs" /tmp/patch.list
+          curl -sf -o /dev/null http://localhost:8787/source/papyr-source.tar.gz
+          curl -sf http://localhost:8787/THIRD_PARTY_LICENSES.txt > /tmp/third-party.txt
+          grep -q "SwiftLaTeX" /tmp/third-party.txt
+          grep -q "LPPL Version 1.3c" /tmp/third-party.txt
+          grep -q "GNU GENERAL PUBLIC LICENSE" /tmp/third-party.txt
+
+      - name: Encrypted editing converges through the container's relay
+        run: npm run test:relay-load
+        env:
+          PAPYR_LOAD_RELAY: ws://localhost:8787
+          ROOMS: '5'
+          PEERS: '3'
+          SECONDS: '5'
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # No example PDFs or model in CI: the library and AI tests skip, the
+      # rest (headers, no third-party requests, editor, secure links, export,
+      # reload) run against the container.
+      - name: End-to-end against the container
+        run: npm run test:e2e:selfhost
+        env:
+          PAPYR_E2E_URL: http://localhost:8787
+          PAPYR_E2E_DIR: ${{ runner.temp }}/selfhost
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-report
+          path: ${{ runner.temp }}/selfhost/report
+          retention-days: 7
+
+  # The desktop app on each OS it ships for (#111). The backend job builds
+  # src-tauri on Windows only, so a macOS or Linux break (a missing system
+  # library, a platform-gated API, a webview difference in tauri-runtime)
+  # used to surface first in the release run. A debug build with no bundle
+  # keeps this fast and needs no signing keys; bundling and signing are
+  # exercised by the release workflow.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Same packages as the release build: the Tauri v2 Linux
+      # prerequisites, plus D-Bus for the keyring crate.
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            libdbus-1-dev pkg-config
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+
+      # rust-toolchain.toml pins the compiler (1.95.0); this only provides
+      # rustup.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: .
+          key: desktop
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the desktop app (debug, no bundle)
+        run: npx tauri build --debug --no-bundle
+
+  # GitHub's secret scanning is not available for this private repository,
+  # so gitleaks scans every push and pull request instead (#101). It scans
+  # the full history the checkout fetches. Known false positives (a test
+  # key, an RFC sample value) are allowed in .gitleaks.toml.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      # gitleaks v8.24.3, pinned by digest. It runs as the runner's user so
+      # git inside the container does not refuse the checkout as owned by
+      # someone else.
+      - name: gitleaks
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" \
+            zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
+            git /repo -c /repo/.gitleaks.toml --redact --no-banner --exit-code 1

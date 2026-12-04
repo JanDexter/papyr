@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_synctex_free: (a: number, b: number) => void;
+export const bibEntryLabel: (a: number, b: number, c: number, d: number) => [number, number];
+export const formatBibEntry: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number];
+export const indexDocument: (a: number, b: number) => [number, number, number];
+export const parseBib: (a: number, b: number) => [number, number, number];
+export const parseBibKeys: (a: number, b: number) => [number, number];
+export const parseLatex: (a: number, b: number) => [number, number, number];
+export const parseLog: (a: number, b: number) => [number, number, number];
+export const parseOutline: (a: number, b: number) => [number, number, number];
+export const splitDocument: (a: number, b: number) => [number, number, number];
+export const suggestCiteKey: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const syncTexBasename: (a: number, b: number) => [number, number];
+export const synctex_forwardSearch: (a: number, b: number, c: number, d: bigint) => [number, number, number];
+export const synctex_inverseSearch: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const synctex_new: (a: number, b: number) => number;
+export const synctex_pageCount: (a: number) => number;
+export const synctex_recordCount: (a: number) => number;
+export const upsertBibEntry: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+export const wordCount: (a: number, b: number) => number;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
+export const __externref_drop_slice: (a: number, b: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_start: () => void;

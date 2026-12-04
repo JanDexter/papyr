@@ -1,0 +1,12 @@
+# gitleaks configuration for the CI "secrets" job (#101). The default rules
+# apply; this is the only known false positive, allowed by exact value so
+# that any other match still fails the build:
+# - dGhlIHNhbXBsZSBub25jZQ==: the sample Sec-WebSocket-Key from RFC 6455
+#   ("the sample nonce"), used in the relay tests.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known test fixtures"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']

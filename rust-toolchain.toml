@@ -1,0 +1,14 @@
+# Pinned so the generated wasm-bindgen glue in src/wasm is stable.
+#
+# That glue is committed - Cloudflare Pages builds the site without a Rust
+# toolchain - and CI diffs it to catch an API change that was not rebuilt.
+# wasm-bindgen's output format shifts between versions, so an unpinned
+# toolchain would fail that check on a compiler release rather than on a
+# real change.
+#
+# The .wasm binary itself is deliberately not diffed: wasm-opt emits
+# different bytes on different host platforms for identical input.
+[toolchain]
+channel = "1.95.0"
+targets = ["wasm32-unknown-unknown"]
+components = ["clippy", "rustfmt"]
