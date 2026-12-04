@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
 import { createRef } from 'react';
+import { getLocalRenderProfile } from '../lib/pdfRenderConfig';
 
 /**
  * #84: preview sizing, zoom, scrolling and rendering cost.
@@ -391,26 +392,30 @@ describe('lazy rendering', () => {
     expect(pageEl(50).querySelector('canvas')).toBeNull();
   });
 
-  it('never runs more than two renders at once', async () => {
+  it('caps concurrent renders to the local hardware profile', async () => {
+    const cap = getLocalRenderProfile().maxConcurrentRenders;
+    expect(cap).toBeGreaterThanOrEqual(2);
+    expect(cap).toBeLessThanOrEqual(4);
+
     pdf.autoResolve = false;
     mount();
     await showPdf(HUNDRED);
     await setNearViewport([1, 2, 3, 4, 5, 6]);
 
     const running = () => tasks().filter(t => !t.settled).length;
-    expect(tasks()).toHaveLength(2);
-    expect(running()).toBe(2);
+    expect(tasks()).toHaveLength(cap);
+    expect(running()).toBe(cap);
 
     await act(async () => { tasks()[0].resolve(); });
     await settle(0);
-    expect(tasks()).toHaveLength(3);
-    expect(running()).toBe(2);
+    expect(tasks()).toHaveLength(cap + 1);
+    expect(running()).toBe(cap);
 
-    // Drain the rest: every page gets rendered, two at a time.
+    // Drain the rest: every page gets rendered without exceeding the cap.
     for (let i = 1; i < 6; i++) {
       await act(async () => { tasks()[i].resolve(); });
       await settle(0);
-      expect(running()).toBeLessThanOrEqual(2);
+      expect(running()).toBeLessThanOrEqual(cap);
     }
     expect(tasks().map(t => t.page).sort()).toEqual([1, 2, 3, 4, 5, 6]);
   });

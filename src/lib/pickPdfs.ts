@@ -38,8 +38,8 @@ export async function pickAndImportPdfs(importPdf: ImportPdf): Promise<void> {
     return;
   }
 
-  // Browser: an <input type="file">, then the bytes go to IndexedDB for
-  // the PDF viewer.
+  // Browser: an <input type="file">, then raw binary bytes go straight to
+  // local OPFS / binary IndexedDB without base64 overhead (#3).
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.pdf';
@@ -48,7 +48,12 @@ export async function pickAndImportPdfs(importPdf: ImportPdf): Promise<void> {
     if (!input.files) return;
     for (const file of Array.from(input.files)) {
       const doc = await importPdf(file.name).catch(e => { console.error('Import failed:', e); return null; });
-      if (doc) await api.storeFileData(doc.id, await fileToBase64(file));
+      if (!doc) continue;
+      if (api.storeFileBytes) {
+        await api.storeFileBytes(doc.id, new Uint8Array(await file.arrayBuffer()));
+      } else {
+        await api.storeFileData(doc.id, await fileToBase64(file));
+      }
     }
   };
   input.click();

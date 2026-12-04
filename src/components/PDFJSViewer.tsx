@@ -8,15 +8,20 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { api } from '../api';
 import { PDFJS_SAFE_OPTIONS, closePdf } from '../lib/pdfjsOptions';
+import { base64ToBytes } from '../lib/localBlobStore';
+import {
+  blitRenderSurface, createRenderSurface, getLocalRenderProfile,
+} from '../lib/pdfRenderConfig';
+import { canvasOutputScale } from './latex/previewGeometry';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
-// Fixed render resolution; zoom is applied afterward as a CSS transform on
-// the parent wrapper (matching how LaTeXView's preview zoom already works),
-// so pages aren't re-rendered through pdf.js on every zoom tick. 1.5px/pt
-// (~108 DPI) reads sharply up to ~150% zoom before the browser's own
-// upscaling starts to show.
+// Base CSS layout scale (1.5 px/pt ≈ 108 DPI). Zoom scales the outer wrapper
+// immediately for zero-lag response, then re-renders the backing canvas at the
+// crisp zoomed DPI after a short debounce while keeping layout & highlight
+// percentages unchanged (#3).
 const RENDER_SCALE = 1.5;
+const ZOOM_REDRAW_DEBOUNCE_MS = 120;
 
 export interface PdfSelectionInfo {
   text: string;
@@ -63,6 +68,18 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
   const [pageRendering, setPageRendering] = useState(false);
+  const [renderZoom, setRenderZoom] = useState(zoom);
+  const renderProfileRef = useRef<ReturnType<typeof getLocalRenderProfile> | null>(null);
+  if (!renderProfileRef.current) {
+    renderProfileRef.current = getLocalRenderProfile();
+  }
+
+  // Debounce high-DPI backing-store redraws while the user is actively zooming.
+  useEffect(() => {
+    if (zoom === renderZoom) return;
+    const timer = window.setTimeout(() => setRenderZoom(zoom), ZOOM_REDRAW_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [zoom, renderZoom]);
 
   // Load the document whenever docId changes.
   useEffect(() => {
@@ -74,10 +91,15 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
 
     (async () => {
       try {
-        const b64 = await api.readPdfBytes(docId);
-        const binary = atob(b64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        // Prefer direct binary bytes (OPFS / binary IndexedDB on web) to avoid
+        // base64 RAM bloat and main-thread atob() decoding (#3).
+        let bytes: Uint8Array;
+        if (api.readPdfBinary) {
+          bytes = await api.readPdfBinary(docId);
+        } else {
+          const b64 = await api.readPdfBytes(docId);
+          bytes = base64ToBytes(b64);
+        }
 
         const doc = await pdfjsLib.getDocument({ data: bytes, ...PDFJS_SAFE_OPTIONS }).promise;
         if (cancelled) {
@@ -102,8 +124,8 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
 
-  // Render the current page (canvas + text layer) whenever it or the
-  // loaded document changes.
+  // Render the current page (canvas + text layer) whenever the loaded
+  // document, page, or settled zoom level changes.
   useEffect(() => {
     if (status !== 'ready' || !pdfDocRef.current) return;
     let cancelled = false;
@@ -119,21 +141,36 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
         const textLayerDiv = textLayerRef.current;
         if (!canvas || !textLayerDiv) return;
 
-        const outputScale = window.devicePixelRatio || 1;
-        canvas.width = Math.floor(viewport.width * outputScale);
-        canvas.height = Math.floor(viewport.height * outputScale);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        const profile = renderProfileRef.current!;
+        const targetScale = (window.devicePixelRatio || 1) * Math.max(1, renderZoom / 100);
+        const outputScale = canvasOutputScale(
+          viewport.width,
+          viewport.height,
+          targetScale,
+          profile.maxCanvasPixels,
+        );
+        const pixelW = Math.max(1, Math.floor(viewport.width * outputScale));
+        const pixelH = Math.max(1, Math.floor(viewport.height * outputScale));
         const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
 
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
         renderTaskRef.current?.cancel();
-        const task = pdfPage.render({ canvas, canvasContext: ctx, viewport, transform });
+
+        // Draw off-screen (OffscreenCanvas when supported) and blit atomically
+        // so the previous frame stays visible while zooming or turning pages.
+        const surface = createRenderSurface(pixelW, pixelH, profile.supportsOffscreenBitmap);
+        const task = pdfPage.render({
+          canvas: surface.canvas as HTMLCanvasElement,
+          canvasContext: surface.ctx as CanvasRenderingContext2D,
+          viewport,
+          transform,
+        });
         renderTaskRef.current = task;
         await task.promise;
         if (cancelled) return;
+
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        blitRenderSurface(surface, canvas);
 
         textLayerDiv.replaceChildren();
         textLayerDiv.style.setProperty('--total-scale-factor', String(RENDER_SCALE));
@@ -164,7 +201,7 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
       cancelled = true;
       renderTaskRef.current?.cancel();
     };
-  }, [status, page]);
+  }, [status, page, renderZoom]);
 
   useEffect(() => () => { closePdf(pdfDocRef.current); }, []);
 

@@ -13,6 +13,9 @@ import {
   anchorForScroll, canvasOutputScale, fitWidthZoom, pageAtScroll, pageCssSize, scrollForAnchor,
   type PageSize, type ScrollAnchor,
 } from './latex/previewGeometry';
+import {
+  createRenderSurface, getLocalRenderProfile, presentRenderSurface,
+} from '../lib/pdfRenderConfig';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -25,13 +28,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 const RENDER_MARGIN = '200% 0px';
 
 /**
- * Pages rendered at the same time. pdf.js rasterises on the main thread,
- * so more than a couple at once makes scrolling stutter without finishing
- * any of them sooner.
- */
-const MAX_CONCURRENT_RENDERS = 2;
-
-/**
  * How long the zoom has to hold still before the canvases are redrawn.
  * The page boxes resize immediately and the existing canvases stretch to
  * fill them, so Ctrl+wheel stays responsive; only the sharp re-render
@@ -41,9 +37,6 @@ const ZOOM_RENDER_DEBOUNCE_MS = 120;
 
 /** How long the pane's width has to hold still before a refit in fit mode. */
 const PANE_RESIZE_DEBOUNCE_MS = 100;
-
-/** Upper bound on one canvas's backing store, as in pdf.js's own viewer. */
-const MAX_CANVAS_PIXELS = 16_777_216;
 
 /** Zoom step for Ctrl/Cmd + = and -, in percentage points. */
 const KEY_ZOOM_STEP = 10;
@@ -172,6 +165,11 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
   /** The pages and zoom the DOM is currently laid out with. */
   const layoutRef = useRef<{ pages: PageSize[]; zoom: number }>({ pages: [], zoom: previewZoom });
   const hoverRef = useRef(false);
+  /** Local machine CPU/RAM/OffscreenCanvas capabilities, computed once per mount (#3). */
+  const renderProfileRef = useRef<ReturnType<typeof getLocalRenderProfile> | null>(null);
+  if (!renderProfileRef.current) {
+    renderProfileRef.current = getLocalRenderProfile();
+  }
 
   // ── Rendering ────────────────────────────────────────────────────────
 
@@ -216,8 +214,10 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
       .filter(index => index < current.pages.length)
       .sort((a, b) => a - b);
 
+    const profile = renderProfileRef.current!;
+
     for (const index of wanted) {
-      if (running >= MAX_CONCURRENT_RENDERS) break;
+      if (running >= profile.maxConcurrentRenders) break;
       let entry = renders.get(index);
       if (entry && (entry.drawnKey === key || entry.pendingKey !== null || entry.failedKey === key)) continue;
       if (!entry) {
@@ -239,25 +239,21 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
           const viewport = page.getViewport({ scale: (zoom / 100) * CSS_PX_PER_PT });
           const css = pageCssSize(current.pages[index], zoom);
           const outputScale = canvasOutputScale(
-            css.width, css.height, window.devicePixelRatio || 1, MAX_CANVAS_PIXELS,
+            css.width, css.height, window.devicePixelRatio || 1, profile.maxCanvasPixels,
           );
 
-          // Drawn off-screen and swapped in when complete, so the previous
-          // canvas (stretched to the new box) stays up instead of a blank
-          // page flashing during every zoom step.
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
-          canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
-          canvas.style.display = 'block';
-          canvas.style.width = '100%';
-          canvas.style.height = '100%';
-
-          const ctx = canvas.getContext('2d');
-          if (!ctx) throw new Error('Could not get canvas 2D context');
+          // Drawn off-screen (OffscreenCanvas + GPU ImageBitmap transfer when
+          // supported, otherwise an off-DOM HTMLCanvasElement) and swapped in
+          // once complete, so the previous canvas stays up during zoom (#3).
+          const surface = createRenderSurface(
+            viewport.width * outputScale,
+            viewport.height * outputScale,
+            profile.supportsOffscreenBitmap,
+          );
 
           const task = page.render({
-            canvas,
-            canvasContext: ctx,
+            canvas: surface.canvas as HTMLCanvasElement,
+            canvasContext: surface.ctx as CanvasRenderingContext2D,
             viewport,
             transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined,
           });
@@ -267,7 +263,8 @@ export function CompiledPDFViewer({ children, ref, showingLastGoodBuild = false 
 
           const host = pageElsRef.current.get(index);
           if (host && nearRef.current.has(index)) {
-            host.replaceChildren(canvas);
+            const displayCanvas = presentRenderSurface(surface, '100%', '100%');
+            host.replaceChildren(displayCanvas);
             owned.drawnKey = key;
           }
         } catch (e) {

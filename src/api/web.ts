@@ -13,12 +13,16 @@ import type {
 } from './types';
 import { localChatCompletion } from './localAi';
 import { HOSTED_SYNC_URL, NO_HOSTED_SERVICE } from '../lib/hostedService';
-import { idbPut, idbGet, idbDelete } from '../lib/idb';
+import {
+  base64ToBytes, bytesToBase64, deletePdfBlob, getPdfBlob, putPdfBlob, sha256Hex,
+} from '../lib/localBlobStore';
 import { StorageFullError, isQuotaError } from '../lib/storageFull';
 import {
   deleteTexFileRecord, ensureTexFilesMigrated, listTexFileNames, putTexFile, putTexFiles, readTexFileContent,
 } from '../lib/texFileStore';
 import { getCompilationService } from '../compiler/CompilationService';
+import { IndexedDBAuxFileCache } from '../compiler/AuxFileCache';
+import { useAppStore } from '../store/useAppStore';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -70,38 +74,22 @@ function setItem<T>(key: string, data: T): void {
   writeStorage(key, JSON.stringify(data));
 }
 
-/** Decodes a base64 string into bytes. */
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+/** The stored PDF for a document, as raw bytes (OPFS / binary IndexedDB). */
+async function readStoredPdf(docId: string): Promise<Uint8Array> {
+  const bytes = await getPdfBlob(docId);
+  if (!bytes) throw new Error('This document has no PDF stored locally.');
   return bytes;
 }
 
-/** Encodes bytes as base64, chunked so a large PDF doesn't blow the argument
- * limit of String.fromCharCode. */
-function bytesToBase64(bytes: Uint8Array): string {
-  const CHUNK = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+/** Updates a document's SHA-256 contentHash after its bytes are stored locally. */
+async function updateDocumentHash(docId: string, bytes: Uint8Array): Promise<void> {
+  const hash = await sha256Hex(bytes);
+  const docs = getStore<Document>('documents');
+  const idx = docs.findIndex(d => d.id === docId);
+  if (idx >= 0) {
+    docs[idx] = { ...docs[idx], contentHash: hash };
+    setStore('documents', docs);
   }
-  return btoa(binary);
-}
-
-/** The stored PDF for a document, as raw bytes. */
-async function readStoredPdf(docId: string): Promise<Uint8Array> {
-  const base64 = await idbGet(`pdf:${docId}`);
-  if (!base64) throw new Error('This document has no PDF stored locally.');
-  return base64ToBytes(base64);
-}
-
-/** sha256 of the given bytes, lowercase hex — the blob store's address. */
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
-  return Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 // Worker base URL. There is no built-in default any more: the hosted
@@ -147,27 +135,52 @@ export const webApi: PapyrApi = {
   async deleteDocument(id: string): Promise<void> {
     const docs = getStore<Document>('documents').filter(d => d.id !== id);
     setStore('documents', docs);
-    // Also remove associated highlights & notes
-    setStore('highlights', getStore<Highlight>('highlights').filter(h => h.docId !== id));
+    // Cascade-delete highlights, notes, citations, and provenance links
+    // matching desktop SQLite ON DELETE CASCADE (#2).
+    const allHighlights = getStore<Highlight>('highlights');
+    const removedHighlightIds = new Set(allHighlights.filter(h => h.docId === id).map(h => h.id));
+    setStore('highlights', allHighlights.filter(h => h.docId !== id));
     setStore('notes', getStore<Note>('notes').filter(n => n.docId !== id));
-    // Remove PDF blob from IndexedDB
-    await idbDelete(`pdf:${id}`);
+    setStore('citations', getStore<Citation>('citations').filter(c => c.docId !== id));
+    if (removedHighlightIds.size > 0) {
+      setStore(
+        'provenanceLinks',
+        getStore<ProvenanceLink>('provenanceLinks').filter(l => !removedHighlightIds.has(l.highlightId)),
+      );
+    }
+    // Remove PDF binary from OPFS / IndexedDB
+    await deletePdfBlob(id);
   },
 
-  async openPdf(_id: string): Promise<string> {
-    // Not available in browser — desktop-only feature
-    throw new Error('openPdf is not available in the web version. Use the in-app PDF viewer.');
+  async openPdf(id: string): Promise<string> {
+    // Open the locally stored PDF in a new browser tab via Blob URL (#2).
+    const bytes = await readStoredPdf(id);
+    const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    // Keep the URL alive briefly so the new tab finishes reading it.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return url;
+  },
+
+  async readPdfBinary(id: string): Promise<Uint8Array> {
+    return (await getPdfBlob(id)) ?? new Uint8Array(0);
   },
 
   async readPdfBytes(id: string): Promise<string> {
-    // Read PDF base64 data from IndexedDB
-    const data = await idbGet(`pdf:${id}`);
-    return data ?? '';
+    const bytes = await getPdfBlob(id);
+    return bytes ? bytesToBase64(bytes) : '';
+  },
+
+  async storeFileBytes(docId: string, bytes: Uint8Array): Promise<void> {
+    await putPdfBlob(docId, bytes);
+    await updateDocumentHash(docId, bytes);
   },
 
   async storeFileData(docId: string, base64: string): Promise<void> {
-    // Store PDF base64 in IndexedDB keyed by document ID
-    await idbPut(`pdf:${docId}`, base64);
+    const bytes = base64ToBytes(base64);
+    await putPdfBlob(docId, bytes);
+    await updateDocumentHash(docId, bytes);
   },
 
   async uploadDocumentBlob(id: string, serverUrl: string, token: string): Promise<string> {
@@ -195,7 +208,7 @@ export const webApi: PapyrApi = {
     // There is no filesystem in the browser; cache the bytes in IndexedDB
     // under the hash and hand back that key as the "path".
     const buffer = await res.arrayBuffer();
-    await idbPut(`pdf:${hash}`, bytesToBase64(new Uint8Array(buffer)));
+    await putPdfBlob(hash, new Uint8Array(buffer));
     return `pdf:${hash}`;
   },
 
@@ -396,16 +409,25 @@ export const webApi: PapyrApi = {
     return result;
   },
 
-  // The web build compiles in the browser (#35): the PDF is a blob URL the
-  // compilation service puts in the store, and the aux files live inside
-  // the engine, so there is no native PDF to read and no aux files on disk
-  // to remove. Rejecting says so; resolving to an empty value would look
-  // like a successful read of nothing.
-  async readCompiledPdf(): Promise<string> {
-    throw new Error('The web app has no natively compiled PDF; it compiles in the browser.');
+  async readCompiledPdf(projectId: string): Promise<string> {
+    // Read the in-browser compiled PDF from the active store blob URL (#2).
+    const state = useAppStore.getState();
+    if (state.compiledPdfProjectId !== projectId || !state.compiledPdfBlobUrl) {
+      throw new Error('No compiled PDF for this project yet. Compile it first.');
+    }
+    const res = await fetch(state.compiledPdfBlobUrl);
+    if (!res.ok) throw new Error('Could not read the compiled PDF.');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return bytesToBase64(bytes);
   },
-  async cleanTexAux(): Promise<string[]> {
-    throw new Error('The web app has no auxiliary files on disk; a clean build empties the in-browser engine working directory.');
+
+  async cleanTexAux(projectId: string): Promise<string[]> {
+    // Clear cached auxiliary files for this project in browser IndexedDB (#2).
+    const cache = new IndexedDBAuxFileCache();
+    const existing = await cache.retrieve(projectId);
+    const removed = existing ? Array.from(existing.keys()) : [];
+    await cache.discard(projectId);
+    return removed;
   },
 
   // ===== AI =====
@@ -444,13 +466,26 @@ export const webApi: PapyrApi = {
 
   // ===== Export =====
   async exportWorkspace(_destPath: string): Promise<void> {
-    // In the browser, we trigger a download instead
+    // Include every project's IndexedDB LaTeX files (#109) and provenance
+    // links so browser exports are complete local backups (#2).
+    const texProjects = getStore<TexProject>('texProjects');
+    const texFiles: Record<string, Record<string, string>> = {};
+    for (const proj of texProjects) {
+      const names = await listTexFileNames(proj.id);
+      const files: Record<string, string> = {};
+      for (const name of names) {
+        files[name] = (await readTexFileContent(proj.id, name)) ?? '';
+      }
+      texFiles[proj.id] = files;
+    }
     const data = {
       documents: getStore('documents'),
       notes: getStore('notes'),
       citations: getStore('citations'),
       highlights: getStore('highlights'),
-      texProjects: getStore('texProjects'),
+      provenanceLinks: getStore('provenanceLinks'),
+      texProjects,
+      texFiles,
       synthesis: getItem('synthesis'),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

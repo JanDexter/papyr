@@ -77,8 +77,9 @@ Tracked engineering milestones after Open Core baseline:
    - Move web structured metadata off 5 MB `localStorage` into `IndexedDB` and binary PDFs/TeX files into **OPFS** (eliminating base64 encoding/decoding overhead), compute real SHA-256 `contentHash` on import, and cascade-delete provenance/citations on document delete.
    - Retire legacy KaTeX HTML preview once the visual editor and in-browser PDF compilation cover all workflows.
    - Add a same-origin offline Service Worker (PWA) so previously loaded pages and cached TeX trees work completely offline.
-3. **Local-Resource Web Renderer & Bridge:**
-   - Unify `CompiledPDFViewer` and `PDFJSViewer` onto a Web Worker + `OffscreenCanvas` GPU-composited rasterization pipeline scaled to `navigator.hardwareConcurrency` (no main-thread render stalls, no base64 PDF duplication in memory).
-   - Move heavy `papyr-core` WASM tasks (LaTeX indexing, SyncTeX, ZIP packaging, search) into a dedicated Rust/WASM compute worker.
-   - Add an optional `127.0.0.1` local Rust companion bridge (analogous to Ollama/`llama-server`) so browser users with local TeX Live/MiKTeX can run native `pdflatex`, `xelatex`, `lualatex`, and `biber` on local CPU cores.
+3. **Standalone Local-Resource Web Renderer (No Desktop App Required):**
+   - Unify `CompiledPDFViewer` and `PDFJSViewer` onto a local-resource browser rendering pipeline (dynamic render concurrency from `navigator.hardwareConcurrency`, `OffscreenCanvas` / `ImageBitmap` GPU-composited drawing where supported, high-DPI zoom-aware re-rendering, and zero base64 PDF RAM duplication).
+   - Move web structured metadata off 5 MB `localStorage` into `IndexedDB` and binary PDFs into OPFS / binary `IndexedDB`.
+   - Keep all LaTeX compilation (WASM Web Worker), PDF rasterization, and `papyr-core` WASM analysis 100% standalone in the browser — never requiring the desktop app or a server-side renderer.
+   - Add a same-origin offline Service Worker (PWA) so previously loaded pages and cached TeX trees work completely offline.
 4. **Rust `papyr-relay`:** Port `relay/` to Rust (`papyr-relay`) with `papyr-core` E2EE validation and `papyr-pro` extension traits, shipping a static distroless Rust container.

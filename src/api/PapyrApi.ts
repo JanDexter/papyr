@@ -16,8 +16,12 @@ export interface PapyrApi {
   deleteDocument(id: string): Promise<void>;
   openPdf(id: string): Promise<string>;
   readPdfBytes(id: string): Promise<string>;
+  /** Direct binary PDF read on web (OPFS / binary IndexedDB) to skip base64 RAM bloat (#3). */
+  readPdfBinary?(id: string): Promise<Uint8Array>;
   /** Store raw PDF data (base64) for a document. Used by browser file picker. No-op on Tauri. */
   storeFileData(docId: string, base64: string): Promise<void>;
+  /** Store raw binary PDF bytes directly (OPFS / binary IndexedDB) on web (#3). */
+  storeFileBytes?(docId: string, bytes: Uint8Array): Promise<void>;
   uploadDocumentBlob(id: string, serverUrl: string, token: string): Promise<string>;
   downloadDocumentBlob(hash: string, serverUrl: string, token: string): Promise<string>;
   parseDocumentMetadata(id: string, serverUrl: string, token: string): Promise<ParsedMetadata>;
