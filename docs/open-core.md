@@ -37,11 +37,11 @@ Enterprise UI routes/gates are opt-in at build time via `VITE_SELF_HOSTED=0` or 
 All core logic is consolidated in Rust (`papyr-core` and `src-tauri`), with TypeScript restricted to browser UI, CodeMirror/pdf.js bindings, and Web Worker orchestration:
 
 - **Current Rust Cargo workspace (`Cargo.toml` at repo root):**
-  - `papyr-core`: pure Rust (`cdylib` for WASM + `rlib` for native Tauri & `papyr-relay`), including the E2EE v1/v2 wire protocol (`p2p` feature).
+  - `papyr-core`: pure Rust (`cdylib` for WASM + `rlib` for native Tauri & `papyr-relay`), including LaTeX build pass planning (`build.rs`), log parsing, SyncTeX, BibTeX, DOI extraction, and E2EE v1/v2 wire verification (`p2p` feature).
   - `papyr-relay`: pure-Rust self-hosted E2EE WebSocket relay and static web server (`tokio` + `hyper` + `tokio-tungstenite`), shipping in a zero-Node distroless container with `AuthHook`, `QuotaPolicy`, and `AuditSink` extension traits for `papyr-pro`.
-  - `src-tauri`: native Tauri v2 desktop backend (`rusqlite`, filesystem, `pdflatex -synctex=-1`, `reqwest` local/BYOK AI, OS keyring).
+  - `src-tauri`: native Tauri v2 desktop backend (`rusqlite`, filesystem, `pdflatex -synctex=-1` + `PassPlanner` + Biber, `reqwest` local/BYOK AI, OS keyring).
 - **Next Rust consolidation items:**
-  1. **Shared LaTeX build pass planner in `papyr-core` (`#1`):** Single-source pass-planning & bibliography/rerun detection for native desktop and browser WASM compilers.
+  1. **WASM pass-planner bindings (`#1`):** Expose `papyr-core/src/build.rs` via `wasm-bindgen` so `src/compiler/texEngine.ts` shares the exact same Rust state machine with desktop.
   2. **Workspace `.zip` export/import & local PDF metadata/DOI extraction in `papyr-core` (`#2`):** Native + WASM bindings so browser exports produce desktop-compatible `.zip` backups and extract PDF metadata locally without a server.
 
 ---
@@ -56,14 +56,13 @@ The web version is designed to use **client-side CPU, GPU, RAM, and storage** â€
 
 ---
 
-## 4. Pre-Public Launch Checklist
+## 4. Public Release Readiness Checklist
 
-Before flipping the `papyr` repository from private to public:
-
-1. Copy release signing secrets (`TAURI_SIGNING_PRIVATE_KEY`, etc.) from `papyr-pro` into `papyr` and re-link the `ghcr.io/jandexter/papyr` package to `papyr`.
-2. Confirm CI (`frontend`, `backend`, `selfhost`, `desktop`, `secrets`) is green on `master`.
-3. Enable CLA automation matching [`CONTRIBUTING.md`](../CONTRIBUTING.md).
-4. Flip the repository visibility to public (which also enables Tauri desktop auto-updates via `latest.json` as documented in [`docs/releasing.md`](releasing.md)).
+1. [x] Fresh Tauri updater signing keypair generated (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, `TAURI_SIGNING_PRIVATE_KEY` configured in GitHub Actions secrets).
+2. [x] Full CI matrix (`frontend`, `backend`, `selfhost`, `desktop` on Windows/macOS/Linux, `secrets`) green on `master`.
+3. [x] Clean Open Core commit history, `AGPL-3.0-only` licensing, `CONTRIBUTING.md`, and `SECURITY.md` in place.
+4. [x] Public repository visibility enabled (activating desktop auto-updates on stable releases as documented in [`docs/releasing.md`](releasing.md)).
+5. [ ] Verify `ghcr.io/jandexter/papyr` package linkage and public visibility in GitHub Packages settings on the next release tag.
 
 ---
 

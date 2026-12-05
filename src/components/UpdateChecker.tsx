@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { isTauri } from '../api';
 
-// The updater endpoint is a GitHub release asset (tauri.conf.json). While the
-// repository is private, GitHub answers that URL with 404 for every
-// unauthenticated client, so on every installed copy the check is expected to
-// fail until releases are public (#111). A failed check is therefore logged
-// once at info level and never shown: the banner only appears when a signed
-// update was actually found, so the UI never claims an update that is not
-// there and never nags about one it cannot reach.
+// The updater endpoint is a GitHub release asset (tauri.conf.json). When no
+// stable release is published yet (or when offline / unreachable), GitHub
+// answers that URL with 404 or a network error (#111). A failed check is
+// therefore logged once at info level and never shown: the banner only appears
+// when a signed update was actually found, so the UI never claims an update
+// that is not there and never nags about one it cannot reach.
 const CHECK_TIMEOUT_MS = 15_000;
 
 type Phase = 'available' | 'installing' | 'installed' | 'failed';

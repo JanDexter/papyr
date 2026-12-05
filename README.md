@@ -59,7 +59,7 @@
 
 ## Status
 
-**0.2.0-beta.1, the first self-hosted release.** Self-hosting is now the way to run Papyr with others: the hosted service that used to run at `papyr.jandexter.me` has been shut down. The release image is public; the source repository is private for now, so building from a clone (option B) needs access to it.
+**0.2.0-beta.1 — Papyr Open Core (`AGPL-3.0-only`).** Self-hosting is the default way to run Papyr for individuals and teams: one distroless Rust container (`papyr-relay`) serves the web app, in-browser TeX tree, and end-to-end encrypted relay, while all PDF rendering, LaTeX compilation, and workspace storage run locally on each user's machine.
 
 What is tested on every change (CI) or before each release:
 
@@ -70,10 +70,10 @@ What is tested on every change (CI) or before each release:
 
 Known limits:
 
-- **Compiling in the browser uses a fixed subset of TeX Live** ([#35](../../issues/35), [details](docs/browser-latex.md)): pdfLaTeX and BibTeX, 232 packages chosen for articles and theses. A package outside them fails with a message saying so; you can add its files to the project. There is no Biber (a project using biblatex's default backend is refused with the way out: `backend=bibtex`, natbib, or the desktop app), no XeTeX or LuaTeX (so no `fontspec`), and no shell escape (so no `minted`). The first compile downloads the engine and LaTeX format (3.7 MB compressed, once); after that the browser keeps them. The image is about 170 MB larger for the TeX files; build with `--build-arg TEXLIVE=0` to leave them out, and the app then says its server provides no compiler.
+- **Compiling in the browser uses a fixed subset of TeX Live** ([details](docs/browser-latex.md)): pdfLaTeX and BibTeX, 232 packages chosen for articles and theses. A package outside them fails with a message saying so; you can add its files to the project. There is no Biber (a project using biblatex's default backend is refused with the way out: `backend=bibtex`, natbib, or the desktop app), no XeTeX or LuaTeX (so no `fontspec`), and no shell escape (so no `minted`). The first compile downloads the engine and LaTeX format (3.7 MB compressed, once); after that the browser keeps them. The image is about 170 MB larger for the TeX files; build with `--build-arg TEXLIVE=0` to leave them out, and the app then says its server provides no compiler.
 - **Only LaTeX projects are shared.** PDFs, highlights and notes stay on each device.
-- **The web app stores projects in the browser** (IndexedDB). A joined secure-link project is copied there up to a share of the browser's free storage: at least 50 MB when that much is free, at most 256 MB and 1000 files. Past that, the editor says which files are not kept on this device; they stay in the shared project. Papyr asks the browser to keep its storage persistent. If the browser declines, it may clear the data under disk pressure, so export a copy or use the desktop app for work you cannot lose.
-- **The Windows installer is not code-signed**, so SmartScreen warns on first run, and the desktop app does not update itself yet. macOS and Linux builds work from source but are not tested.
+- **The web app stores your workspace in the browser** (IndexedDB + Origin Private File System). A joined secure-link project is copied there up to a share of the browser's free storage: at least 50 MB when that much is free, at most 256 MB and 1000 files. Past that, the editor says which files are not kept on this device; they stay in the shared project. Papyr asks the browser to keep its storage persistent. If the browser declines, it may clear the data under disk pressure, so export a copy or use the desktop app for work you cannot lose.
+- **Desktop installers are not OS code-signed yet**, so Windows SmartScreen and macOS Gatekeeper warn on first run. Auto-updates are signed with Tauri's Ed25519 updater key and activate automatically on stable (non-pre-release) releases.
 - **HTTPS has been tested with Caddy's local CA only**, not yet with a public domain and Let's Encrypt.
 
 ---
@@ -199,18 +199,18 @@ This builds the image from the source you have checked out. The `https` profile 
 
 ### Option C: without Docker
 
-Node.js 20 or newer:
+Rust (for `papyr-relay`) and Node.js 20+ (to build the web frontend):
 
 ```bash
 npm ci
 VITE_SELF_HOSTED=1 VITE_RELAY_URL=same-origin npm run build
-(cd relay && npm ci --omit=dev)
-STATIC_DIR=dist DATA_DIR=./relay-data PORT=8787 node relay/server.mjs
+cargo build --release --bin papyr-relay
+STATIC_DIR=dist DATA_DIR=./relay-data PORT=8787 ./target/release/papyr-relay
 ```
 
-Run it under a process manager (systemd, pm2) and put a reverse proxy with HTTPS in front (see below).
+Run it under a process manager (`systemd`, etc.) and put a reverse proxy with HTTPS in front (see below).
 
-**A relay only, for desktop users:** the desktop app has its own interface, so a relay for it needs no web build: `node relay/server.mjs`, or the image with `STATIC_DIR=` left empty.
+**A relay only, for desktop users:** the desktop app has its own interface, so a relay for it needs no web build: `cargo run --release --bin papyr-relay` (or the Docker image with `STATIC_DIR=` left empty).
 
 ### HTTPS
 
@@ -251,7 +251,7 @@ Then, in two browsers (or a normal and a private window):
 
 ### Configuration
 
-Environment variables of the container (or of `relay/server.mjs`):
+Environment variables of the container (or of `papyr-relay`):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -402,10 +402,7 @@ The release workflow logs `unsigned build: <reason>` for each platform it could 
 
 **Where data lives.** Your library, notes and projects are in `papyr.db` and the files next to it in `%APPDATA%\com.papyr.app` (Windows), `~/Library/Application Support/com.papyr.app` (macOS) or `~/.local/share/com.papyr.app` (Linux). Uninstalling leaves this folder alone; delete it yourself to remove everything. A Google sign-in is kept in the system keychain (Windows Credential Manager, macOS Keychain, Secret Service on Linux), not in that folder.
 
-**Auto-update status.** The app checks for a newer release once at launch and shows a banner only when one is found and its signature verifies. Two things stop that from working today:
-
-- The repository is private. The update manifest is a release asset, and GitHub refuses release downloads to anyone not signed in to an account with access, so the check fails on every installed copy. Papyr treats that as "no update": nothing is shown. Updates start working once releases are public, or once the endpoint in `src-tauri/tauri.conf.json` points at a public host that mirrors `latest.json` and the files it names.
-- The endpoint is GitHub's "latest release", which skips pre-releases. Beta tags such as `v0.2.0-beta.1` are published as pre-releases, so they are not offered as updates; install them by hand.
+**Auto-update status.** The app checks GitHub Releases for a newer signed release once at launch and shows an update banner only when one is found and its Ed25519 signature verifies against the built-in public key. The updater endpoint uses GitHub's `/releases/latest/download/latest.json`, which skips pre-releases: beta tags such as `v0.2.0-beta.1` are published as pre-releases and are installed by hand, while stable releases (from `v0.2.0` onward) are offered automatically.
 
 On Windows, installing an update closes Papyr and runs the new installer. On macOS and Linux, the new version replaces the old one and the banner asks you to restart Papyr.
 
@@ -469,6 +466,7 @@ npm run test:relay-load          # relay load test (ROOMS, PEERS, SECONDS, PAPYR
 
 cargo test --workspace
 cargo test -p papyr-core --features jwt
+cargo test -p papyr-core --features p2p
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -501,17 +499,19 @@ Papyr is a **Rust-first Open Core** project licensed under `AGPL-3.0-only`. Brow
 |---|---|
 | `src/` | The React 19 + TypeScript frontend (Vite). `src/api/` hides whether it runs in the browser (`web.ts`) or in the desktop app (`tauri.ts`). |
 | `src/p2p/` | Secure links: capabilities, encrypted and signed frames, the sync client, the project session. |
-| `relay/` | The relay (Node and `ws`): stores and forwards ciphertext, serves the web app. Its load test is in `relay/load/`. |
+| `papyr-relay/` | The pure-Rust E2EE relay and hardened static file server (`tokio` + `hyper` + `tokio-tungstenite`), compiled into the distroless Docker image with Open Core extension traits (`hooks.rs`). |
+| `relay/` | Legacy Node.js relay reference and load-test harness (`relay/load/`). |
 | `deploy/Caddyfile` | HTTPS in front of the container. |
-| `Dockerfile`, `docker-compose.yml` | The self-hosted image and how to run it. |
-| `Cargo.toml` | Root Rust Cargo workspace uniting `papyr-core` and `src-tauri`. |
-| `src-tauri/` | The desktop app (Tauri v2, Rust): SQLite, `pdflatex`, local AI calls. |
-| `papyr-core/` | Shared Rust crate (log parsing, document logic, SyncTeX, BibTeX), also built to WebAssembly into `src/wasm*/`. |
-| `src/compiler/` | The in-browser compile pipeline: a worker running SwiftLaTeX's pdfTeX, the BibTeX and multi-pass sequence in `texEngine.ts`, the offline file cache ([#35](../../issues/35), [docs/browser-latex.md](docs/browser-latex.md)). |
+| `Dockerfile`, `docker-compose.yml` | The self-hosted distroless Rust image and Compose profiles (`https`, `backup`, `restore`). |
+| `Cargo.toml` | Root Rust Cargo workspace uniting `papyr-core`, `papyr-relay`, and `src-tauri`. |
+| `src-tauri/` | The desktop app (Tauri v2, Rust): SQLite, `pdflatex` + SyncTeX, local AI calls. |
+| `papyr-core/` | Shared Rust crate (LaTeX pass planner, log parsing, SyncTeX, BibTeX, DOI extraction, E2EE wire verification), also built to WebAssembly into `src/wasm*/`. |
+| `src/compiler/` | The in-browser compile pipeline: a worker running SwiftLaTeX's pdfTeX, the BibTeX and multi-pass sequence in `texEngine.ts`, the offline file cache ([docs/browser-latex.md](docs/browser-latex.md)). |
 | `scripts/fetch-texlive.mjs`, `scripts/texlive/` | Fetches and builds the engine, TeX tree and LaTeX format, pinned by SHA-256 in `texlive-lock.json`. The Dockerfile runs it; for `npm run dev`, run it once to fill `public/texlive/` (ignored by git). |
 | `e2e/`, `e2e-selfhost/`, `e2e-desktop/` | Playwright suites: dev server, self-hosted install, desktop app. |
 | `docs/self-hosting.md` | The self-hosting reference: threat model, configuration, operations, wire format. |
 | `docs/open-core.md` | Open Core boundaries (`papyr` vs. `papyr-pro`), Rust-first architecture, local-resource rendering, and roadmap. |
+| `SECURITY.md` | Private vulnerability reporting policy and security architecture summary. |
 
 ---
 

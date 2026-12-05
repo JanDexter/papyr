@@ -58,14 +58,12 @@ To rotate: `npx tauri signer generate -w tauri-updater.key`, put the new `.pub` 
 
 A failed platform leaves the draft unpublished. Fix the cause, then re-run the failed jobs: uploads use `--clobber`, and `publish` rebuilds `latest.json` from what is on the draft.
 
-## Auto-update and the private repository
+## Auto-update and pre-releases
 
-GitHub only serves release assets of a private repository to authenticated clients with access. The updater sends no credentials, so for every user the check for `latest.json` gets a 404, and the app shows nothing (`UpdateChecker` logs it once at info level). This is expected until one of:
+The desktop updater points at `https://github.com/JanDexter/papyr/releases/latest/download/latest.json`, which is publicly readable on the public repository. GitHub's `/releases/latest` endpoint only resolves to published, non-pre-release releases:
 
-- the repository, or at least its releases, becomes public; or
-- `plugins.updater.endpoints` in `tauri.conf.json` points at a public location (for example a static bucket or the Papyr server) that serves the same `latest.json`, with its `url` fields pointing at publicly downloadable copies of the artifacts. The `.sig` files are what make that safe: the app verifies every download against the built-in public key, wherever it comes from.
-
-The endpoint also only sees non-pre-release releases, so beta tags are not offered as updates even when public. To ship updates to beta users, publish betas as regular releases or add a second endpoint for a pre-release channel.
+- Pre-release tags (such as `v0.2.0-beta.1`) are not returned by `/releases/latest`, so until a stable tag (`v0.2.0`+) is published, `latest.json` returns `404` and `UpdateChecker` logs it once at info level without showing an error banner.
+- Every downloaded update artifact is verified against the Ed25519 public key bundled in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). To ship updates to beta users, publish betas as regular releases or add a second endpoint for a pre-release channel.
 
 ## Verifying locally
 

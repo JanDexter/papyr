@@ -122,16 +122,24 @@ export function SettingsModal() {
               </div>
               {cloudProvider === 'nova' ? (
                 <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--secondary)', marginTop: 8, lineHeight: 1.6 }}>
-                  Amazon Nova runs through your sync server, using the AWS credentials held there —
-                  no API key to enter here. {collabWorkspaceId
-                    ? 'You are signed in, so Nova calls will be accepted.'
-                    : 'Sign in below first, or Nova calls will be rejected.'}
+                  {selfHosted
+                    ? 'Amazon Nova runs through a hosted Papyr sync server, which is not enabled in self-hosted Open Core builds. Use Local (Private) AI, or enter an OpenAI/Anthropic/Google API key in the desktop app.'
+                    : `Amazon Nova runs through your sync server, using the AWS credentials held there — no API key to enter here. ${collabWorkspaceId
+                      ? 'You are signed in, so Nova calls will be accepted.'
+                      : 'Sign in below first, or Nova calls will be rejected.'}`}
                 </div>
               ) : (
-                <div className="settings-field">
-                  <span className="settings-field-label">API Key</span>
-                  <input className="settings-input" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={cloudProvider === 'openai' ? 'sk-…' : cloudProvider === 'anthropic' ? 'sk-ant-…' : 'AIza…'} />
-                </div>
+                <>
+                  <div className="settings-field">
+                    <span className="settings-field-label">API Key</span>
+                    <input className="settings-input" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder={cloudProvider === 'openai' ? 'sk-…' : cloudProvider === 'anthropic' ? 'sk-ant-…' : 'AIza…'} />
+                  </div>
+                  {!isTauri && selfHosted && (
+                    <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--secondary)', marginTop: 6, lineHeight: 1.6 }}>
+                      Direct cloud API keys run natively in the desktop app. In self-hosted web builds, use <strong>Local (Private)</strong> AI (Ollama, LM Studio, or llama-server).
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}
@@ -167,7 +175,7 @@ export function SettingsModal() {
           <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--secondary)', marginTop: 4, lineHeight: 1.6 }}>
             New secure links use this relay. It relays and stores documents encrypted end to end,
             and never has the key. Links you already made keep the relay they were made with.
-            Run your own relay from <code>relay/</code> in the repository.
+            Run your own relay with Docker or from <code>papyr-relay/</code> in the repository.
           </div>
         </div>
 
@@ -270,8 +278,13 @@ export function SettingsModal() {
             {' '}No data is sent anywhere unless you explicitly enable Cloud AI mode or share a project.
           </div>
           <div style={{ marginTop: 10 }}>
-            <a href="#" style={{ color: 'var(--primary)', fontFamily: 'var(--font-label)', fontSize: 13, fontWeight: 600 }}>
-              📖 How to set up Ollama locally →
+            <a
+              href="https://github.com/JanDexter/papyr#local-ai"
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: 'var(--primary)', fontFamily: 'var(--font-label)', fontSize: 13, fontWeight: 600 }}
+            >
+              📖 How to set up Local AI (Ollama / LM Studio / llama.cpp) →
             </a>
           </div>
           <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 12 }}>

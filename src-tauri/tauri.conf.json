@@ -30,7 +30,7 @@
       "endpoints": [
         "https://github.com/JanDexter/papyr/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc0MkM3NkYyN0JGRTM0NUQKUldSZE5QNTc4bllzZEhSNTgyZ3pBTzlYR2F5NjdtcHdTblVYTG9GbmV0WkovUi9KbjVFa0lMS0cK"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2MDNFMEZGRDdDOTM3N0EKUldSNk44blgvK0FEdGtxaTFjemZTamZHK2NxNEhkNlhHVVdwajBqMEQzKzlLM09nMVNtcnRtdXkK"
     }
   },
   "bundle": {

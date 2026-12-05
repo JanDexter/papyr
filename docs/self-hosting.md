@@ -52,16 +52,16 @@ Any other reverse proxy works too. It must forward WebSocket upgrades on
 does neither itself. Leave the relay's own security headers in place, and
 refuse `/metrics` (see [Monitoring](#monitoring)).
 
-Without Docker (Node 20+):
+Without Docker (Rust + Node 20+ for the web build):
 
 ```bash
 npm ci && VITE_SELF_HOSTED=1 VITE_RELAY_URL=same-origin npm run build
-cd relay && npm ci --omit=dev && cd ..
-STATIC_DIR=dist DATA_DIR=./relay-data node relay/server.mjs
+cargo build --release --bin papyr-relay
+STATIC_DIR=dist DATA_DIR=./relay-data ./target/release/papyr-relay
 ```
 
 The relay on its own, for desktop users only, needs no web build:
-`node relay/server.mjs`.
+`cargo run --release --bin papyr-relay`.
 
 ## Sharing a document
 
@@ -229,7 +229,7 @@ Read this before sharing anything sensitive.
 
 ## Relay configuration
 
-Environment variables for `relay/server.mjs`:
+Environment variables for `papyr-relay`:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -324,8 +324,7 @@ scrape_configs:
 | `papyr_relay_connections_accepted_total` | counter | WebSocket connections opened. |
 | `papyr_relay_connections_terminated_total{cause}` | counter | Connections the relay dropped: `stall` (no progress for 30 s), `backlog` (send queue over its cap), `heartbeat` (no pong). |
 | `papyr_relay_upgrade_rejects_total{status}` | counter | Refused connections by HTTP status: `401` bad token, `403` origin or key, `404` bad path, `429` per-IP cap, `503` connection or room cap. |
-| `papyr_relay_process_resident_memory_bytes` | gauge | RSS of the relay process. |
-| `papyr_relay_process_heap_used_bytes` / `papyr_relay_process_external_memory_bytes` | gauge | V8 heap, and memory outside it (room logs and send queues are Buffers). |
+| `papyr_relay_process_resident_memory_bytes` | gauge | RSS of the relay process (Linux `/proc/self/statm`). |
 | `papyr_relay_uptime_seconds` | gauge | Seconds since start. |
 
 No metric is labelled by room, address or token, so the number of series
@@ -660,7 +659,7 @@ machine alone while it runs.
 
 ## Wire format
 
-Defined in `src/p2p/frames.ts` and `src/p2p/membership.ts`, mirrored in `relay/frames.mjs` and `relay/members.mjs`. Member rooms use version 2 (first below); legacy rooms use version 1.
+Defined in `papyr-core/src/p2p.rs` (canonical Rust verification used by `papyr-relay`) and `src/p2p/frames.ts` / `src/p2p/membership.ts` (browser/desktop client), with the legacy Node.js mirror in `relay/frames.mjs` and `relay/members.mjs`. Member rooms use version 2 (first below); legacy rooms use version 1.
 
 ### Member rooms (version 2, #107)
 

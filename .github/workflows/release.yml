@@ -302,8 +302,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           flavor: |
             latest=auto
-          # The repository is private, so the license is stated rather than
-          # left to detection; the image carries its source (#101).
+          # Explicit SPDX license label; the image also carries its source (#101).
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only
 

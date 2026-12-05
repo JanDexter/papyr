@@ -267,10 +267,9 @@ jobs:
       - name: Build the desktop app (debug, no bundle)
         run: npx tauri build --debug --no-bundle
 
-  # GitHub's secret scanning is not available for this private repository,
-  # so gitleaks scans every push and pull request instead (#101). It scans
-  # the full history the checkout fetches. Known false positives (a test
-  # key, an RFC sample value) are allowed in .gitleaks.toml.
+  # gitleaks scans every push and pull request across the full fetched git
+  # history (#101). Known false positives (an RFC sample value) are allowed
+  # in .gitleaks.toml.
   secrets:
     runs-on: ubuntu-latest
     steps:

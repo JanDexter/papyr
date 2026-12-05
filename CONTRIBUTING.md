@@ -13,7 +13,7 @@ For architectural boundaries and the Open Core vs. Enterprise split, see [`docs/
   1. Your contribution is your original work (or you have the right to submit it) and is licensed to the project under `AGPL-3.0-only`.
   2. You grant the project maintainer (Jan Dexter) a perpetual, worldwide, non-exclusive, royalty-free, irrevocable copyright and patent license to use, modify, sublicense, and distribute your contribution under both `AGPL-3.0-only` and commercial/enterprise licensing terms (for `papyr-pro`).
 
-*(Formal CLA automation will be enabled before opening public issue/PR intake.)*
+Pull requests submitted to this repository are covered by the terms above (automated CLA verification may also be enabled on pull requests).
 
 ---
 
@@ -39,11 +39,13 @@ npx tsc --noEmit
 npx vitest run
 npm run build
 
-# Rust workspace (papyr-core & desktop backend)
+# Rust workspace (papyr-core, papyr-relay & desktop backend)
 cargo test --workspace
 cargo test -p papyr-core --features jwt
+cargo test -p papyr-core --features p2p
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p papyr-core --all-targets --features jwt -- -D warnings
+cargo clippy -p papyr-core --all-targets --features p2p -- -D warnings
 
 # Self-hosted and desktop end-to-end suites (optional / CI)
 npm run test:e2e:selfhost

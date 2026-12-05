@@ -103,6 +103,15 @@ pub async fn ai_complete(
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
+            if !res.status().is_success() {
+                let status = res.status();
+                let body = res.text().await.unwrap_or_default();
+                return Err(format!(
+                    "OpenAI returned {}: {}",
+                    status,
+                    body.chars().take(200).collect::<String>()
+                ));
+            }
             let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
             Ok(json["choices"][0]["message"]["content"]
                 .as_str()
@@ -123,6 +132,15 @@ pub async fn ai_complete(
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
+            if !res.status().is_success() {
+                let status = res.status();
+                let body = res.text().await.unwrap_or_default();
+                return Err(format!(
+                    "Anthropic returned {}: {}",
+                    status,
+                    body.chars().take(200).collect::<String>()
+                ));
+            }
             let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
             Ok(json["content"][0]["text"]
                 .as_str()
@@ -131,7 +149,7 @@ pub async fn ai_complete(
         }
         "google" => {
             let url = format!(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={}",
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={}",
                 api_key
             );
             let body =
@@ -142,6 +160,15 @@ pub async fn ai_complete(
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;
+            if !res.status().is_success() {
+                let status = res.status();
+                let body = res.text().await.unwrap_or_default();
+                return Err(format!(
+                    "Google AI returned {}: {}",
+                    status,
+                    body.chars().take(200).collect::<String>()
+                ));
+            }
             let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
             Ok(json["candidates"][0]["content"]["parts"][0]["text"]
                 .as_str()

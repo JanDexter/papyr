@@ -4,7 +4,14 @@ All notable changes to Papyr. Versions follow [semantic versioning](https://semv
 
 ## Unreleased
 
-### Compiling LaTeX in the browser (#35)
+### Rust Open Core (`AGPL-3.0-only`)
+
+- **Pure-Rust self-hosted relay (`papyr-relay/`):** Replaced the Node.js runtime in the self-hosted Docker image with a pure-Rust E2EE WebSocket relay and static web server (`tokio` + `hyper` + `tokio-tungstenite` linking `papyr-core`) running in `gcr.io/distroless/cc-debian12:nonroot`, with zero Node.js or shell in the container, built-in `--healthcheck`, and Open Core extension traits (`AuthHook`, `QuotaPolicy`, `AuditSink`).
+- **Shared Rust LaTeX pass planner (`papyr-core/src/build.rs`):** Added comment-aware bibliography/Biber detection, adaptive multi-pass planning, and BibTeX `.blg` diagnostics wired into the desktop LaTeX compiler (`src-tauri`).
+- **Standalone local-resource web renderer & storage:** Web PDF viewing (`PDFJSViewer`, `CompiledPDFViewer`) scales concurrent page rendering to local hardware (`OffscreenCanvas` + GPU `ImageBitmap`), stores binary PDFs in OPFS/binary IndexedDB without base64 bloat, moves structured workspace data (`documents`, `highlights`, `notes`, `citations`, `provenanceLinks`, `texProjects`, `synthesis`) into IndexedDB with automatic migration from `localStorage`, and adds a same-origin offline Service Worker (`public/sw.js`).
+- **SyncTeX forward & inverse search:** Wired `-synctex=-1` on desktop and in-browser pdfTeX with `papyr-core`'s WASM `SyncTex` index for jumping between LaTeX source (`Ctrl/Cmd+Shift+J`) and PDF preview (`Ctrl/Cmd+click` or double-click).
+
+### Compiling LaTeX in the browser
 
 - **The web app compiles LaTeX.** pdfLaTeX and BibTeX run in a Web Worker, from a TeX engine and TeX Live 2025 files the install serves itself; no third party is contacted. Recompile is offered once the engine has loaded, and the toolbar says what it is doing (checking files, downloading the engine or format, which pass is running).
 - **A fixed subset of TeX Live**, 232 packages chosen for articles and theses. A package outside it fails with a message saying so. There is no Biber (a biblatex project that would need it is refused with the way out), no XeTeX or LuaTeX, and no shell escape.
