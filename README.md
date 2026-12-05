@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.0--beta.1-blue?style=flat-square" alt="version 0.2.0-beta.1">
+  <img src="https://img.shields.io/badge/version-0.2.0-blue?style=flat-square" alt="version 0.2.0">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="AGPL-3.0">
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
@@ -59,7 +59,7 @@
 
 ## Status
 
-**0.2.0-beta.1 — Papyr Open Core (`AGPL-3.0-only`).** Self-hosting is the default way to run Papyr for individuals and teams: one distroless Rust container (`papyr-relay`) serves the web app, in-browser TeX tree, and end-to-end encrypted relay, while all PDF rendering, LaTeX compilation, and workspace storage run locally on each user's machine.
+**0.2.0 — Papyr Open Core (`AGPL-3.0-only`).** Self-hosting is the default way to run Papyr for individuals and teams: one distroless Rust container (`papyr-relay`) serves the web app, in-browser TeX tree, and end-to-end encrypted relay, while all PDF rendering, LaTeX compilation, and workspace storage run locally on each user's machine.
 
 What is tested on every change (CI) or before each release:
 
@@ -99,7 +99,7 @@ docker run -d --name papyr \
   -p 127.0.0.1:8787:8787 \
   -v papyr-data:/data \
   --restart unless-stopped \
-  ghcr.io/jandexter/papyr:0.2.0-beta.1
+  ghcr.io/jandexter/papyr:0.2.0
 # open http://localhost:8787
 ```
 
@@ -112,7 +112,7 @@ docker run -d --name papyr \
 ```yaml
 services:
   papyr:
-    image: ghcr.io/jandexter/papyr:0.2.0-beta.1
+    image: ghcr.io/jandexter/papyr:0.2.0
     restart: unless-stopped
     environment:
       # Recommended on the internet: only people who know this token can
@@ -325,7 +325,7 @@ docker compose start papyr
 
 On a new server, run `docker compose up -d papyr` once before restoring, so the volume is created with the relay as its owner.
 
-**Upgrade and roll back:** pin an exact version (`ghcr.io/jandexter/papyr:0.2.0-beta.1`, not `latest`) and note the one you are leaving. Take a backup, change the tag, then `docker compose pull && docker compose up -d`. To roll back, put the old tag back and `docker compose up -d`. From a clone, `docker tag papyr-selfhost papyr-selfhost:previous` before `git pull && docker compose up -d --build`, and `PAPYR_IMAGE=papyr-selfhost:previous docker compose up -d` rolls back. The room file format and the container user (uid 1000) have not changed between versions, so either direction reads the same volume. Open pages reconnect and catch up on their own; a reload picks up the new app.
+**Upgrade and roll back:** pin an exact version (`ghcr.io/jandexter/papyr:0.2.0`, not `latest`) and note the one you are leaving. Take a backup, change the tag, then `docker compose pull && docker compose up -d`. To roll back, put the old tag back and `docker compose up -d`. From a clone, `docker tag papyr-selfhost papyr-selfhost:previous` before `git pull && docker compose up -d --build`, and `PAPYR_IMAGE=papyr-selfhost:previous docker compose up -d` rolls back. The room file format and the container user (uid 1000) have not changed between versions, so either direction reads the same volume. Open pages reconnect and catch up on their own; a reload picks up the new app.
 
 **Move to another server:** back up, restore on the new server, then point the domain at it. Links contain the relay's address, so they keep working if the address stays the same.
 
@@ -349,7 +349,7 @@ More detail, including the metrics list, the capacity measurements and the wire 
 | `caddy: set DOMAIN=your.host for the https profile` | Start with `DOMAIN=…` set, or put it in `.env`. |
 | Caddy cannot get a certificate | `DOMAIN` must resolve to this machine, and ports 80 and 443 must be reachable from the internet. |
 | Local AI: "Failed to fetch" or a CORS error | The model server does not allow the page's origin. For Ollama set `OLLAMA_ORIGINS=https://papyr.example.org`. `llama-server` allows any origin by default. |
-| `docker pull` says "denied" or "not found" | Check the tag (`0.2.0-beta.1`, no `v`). If the image is not public yet, log in first: `docker login ghcr.io` with a GitHub token that has `read:packages`. |
+| `docker pull` says "denied" or "not found" | Check the tag (`0.2.0`, no `v`). If the image is not public yet, log in first: `docker login ghcr.io` with a GitHub token that has `read:packages`. |
 
 ---
 

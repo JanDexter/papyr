@@ -2,7 +2,9 @@
 
 All notable changes to Papyr. Versions follow [semantic versioning](https://semver.org); a `-beta` version may still change in incompatible ways.
 
-## Unreleased
+## 0.2.0 (2026-12-05)
+
+First stable public Open Core release (`AGPL-3.0-only`).
 
 ### Rust Open Core (`AGPL-3.0-only`)
 

@@ -3101,7 +3101,7 @@ dependencies = [
 
 [[package]]
 name = "papyr-app"
-version = "0.2.0-beta.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -3140,7 +3140,7 @@ dependencies = [
 
 [[package]]
 name = "papyr-relay"
-version = "0.2.0-beta.1"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "chrono",

@@ -24,7 +24,7 @@ Each tagged release also publishes a ready-made image for amd64 and arm64
 (`ghcr.io/jandexter/papyr`), so no clone or account is needed.
 
 ```bash
-docker run -d --name papyr -p 8787:8787 -v papyr-data:/data --restart unless-stopped ghcr.io/jandexter/papyr:0.2.0-beta.1
+docker run -d --name papyr -p 8787:8787 -v papyr-data:/data --restart unless-stopped ghcr.io/jandexter/papyr:0.2.0
 ```
 
 Each release is tagged with its version. Stable releases also get

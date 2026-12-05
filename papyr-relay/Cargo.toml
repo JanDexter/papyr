@@ -1,6 +1,6 @@
 [package]
 name = "papyr-relay"
-version = "0.2.0-beta.1"
+version = "0.2.0"
 license = "AGPL-3.0-only"
 description = "Self-hosted end-to-end encrypted WebSocket relay and static web server for Papyr"
 authors = ["Jan Dexter"]
