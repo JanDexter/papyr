@@ -49,8 +49,15 @@ export async function startNodeEngine({ treeDir, engineJs }) {
     send() {
       requests.push(this.url);
       const file = fileFor(this.url);
-      if (file && fs.existsSync(file) && fs.statSync(file).isFile()) {
-        const buf = fs.readFileSync(file);
+      let buf = null;
+      if (file) {
+        try {
+          buf = fs.readFileSync(file);
+        } catch {
+          buf = null;
+        }
+      }
+      if (buf) {
         this.status = 200;
         this.response = this.responseType === 'arraybuffer'
           ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)

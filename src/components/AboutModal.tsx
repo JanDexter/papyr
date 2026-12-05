@@ -17,14 +17,13 @@ export function AboutModal({ open, onClose }: Props) {
         <div style={{
           display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24,
         }}>
-          <div style={{
-            width: 48, height: 48, borderRadius: 14,
-            background: 'linear-gradient(135deg, var(--primary), var(--primary-container))',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexShrink: 0,
-          }}>
-            <span style={{ fontFamily: 'var(--font-headline)', fontSize: 22, fontWeight: 800, color: 'white' }}>P</span>
-          </div>
+          <img
+            src="/papyr_icon.svg"
+            alt="Papyr"
+            width={48}
+            height={48}
+            style={{ borderRadius: 12, flexShrink: 0, display: 'block' }}
+          />
           <div>
             <div style={{ fontFamily: 'var(--font-headline)', fontSize: 22, fontWeight: 800, color: 'var(--on-surface)', letterSpacing: '-0.5px' }}>Papyr</div>
             <div style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', marginTop: 1 }}>Research Writing Tool</div>

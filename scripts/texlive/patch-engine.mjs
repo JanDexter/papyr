@@ -143,6 +143,8 @@ export function patchEngine(source) {
   out = out.replace(ENDPOINT,
     'self.texlive_endpoint=new URL("../",self.location.href).href;');
   out += COMMANDS;
-  if (out.includes('swiftlatex.com')) throw new Error('patch-engine: a third-party URL survived the patch');
+  if (/https?:\/\/[^\s"'`)]*swiftlatex\.com\b/i.test(out)) {
+    throw new Error('patch-engine: a third-party URL survived the patch');
+  }
   return out;
 }

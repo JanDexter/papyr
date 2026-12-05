@@ -90,7 +90,13 @@ type Inflight =
  * appended to whatever path the relay sits under. */
 export function roomUrl(relayUrl: string, roomId: string, publicKey: Uint8Array): string {
   const url = new URL(relayUrl.replace(/^http/i, 'ws'));
-  url.pathname = `${url.pathname.replace(/\/+$/, '')}/rooms/${roomId}`;
+  if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+    throw new Error('Relay URL must use ws:// or wss://');
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(roomId)) {
+    throw new Error('Invalid room identifier');
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/rooms/${encodeURIComponent(roomId)}`;
   url.searchParams.set('pk', toBase64Url(publicKey));
   url.hash = '';
   return url.toString();

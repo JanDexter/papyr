@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-labelledby="title-ori3 desc-ori3">
+  <title id="title-ori3">Papyr App Icon — Clean Origami P</title>
+  <desc id="desc-ori3">A clean, sharp origami letter P formed from vertex-aligned geometric paper folds in cohesive indigo and blue tones, ending in a sharp pointed paper flap at the bottom.</desc>
+  <defs>
+    <filter id="cleanOriShadow" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#0F172A" flood-opacity="0.20"/>
+    </filter>
+    <linearGradient id="creaseDown" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="creaseLeft" x1="100%" y1="0%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp Material Surface -->
+  <rect width="320" height="320" rx="64" fill="#F1F5F9"/>
+
+  <!-- Clean, Grid-Aligned Origami 'P' -->
+  <g transform="translate(80, 50)" filter="url(#cleanOriShadow)">
+    <!-- 1. Vertical Stem Plane (Deep Indigo) -->
+    <polygon points="0,0 52,40 52,168 0,168" fill="#1E3A8A"/>
+
+    <!-- 2. Lower Bowl Return Plane (Sky Blue, tucked behind right fold) -->
+    <polygon points="52,96 98,96 124,136 52,136" fill="#60A5FA"/>
+    <!-- Subtle shadow where lower bowl meets stem -->
+    <polygon points="52,96 64,96 64,136 52,136" fill="url(#creaseLeft)" transform="scale(-1,1) translate(-116,0)"/>
+
+    <!-- 3. Top Horizontal Fold Plane (Material Blue) -->
+    <polygon points="0,0 124,0 160,36 98,40 52,40" fill="#2563EB"/>
+    <!-- Cast shadow under top fold onto vertical stem -->
+    <polygon points="0,0 52,40 52,56 0,16" fill="url(#creaseDown)"/>
+
+    <!-- 4. Right Vertical Fold Plane (Vibrant Cobalt) -->
+    <polygon points="160,36 160,100 124,136 98,96 114,80 114,56 98,40" fill="#3B82F6"/>
+    <!-- Crisp diagonal fold shadow where right plane meets top & bottom planes -->
+    <polygon points="160,36 98,40 110,48 160,44" fill="url(#creaseDown)"/>
+    <polygon points="124,136 98,96 90,104 114,136" fill="url(#creaseLeft)"/>
+
+    <!-- 5. Sharp Pointed Origami Paper Flap at Bottom of P -->
+    <!-- Crisp cast shadow above the bottom flap crease -->
+    <polygon points="0,156 52,156 52,168 0,168" fill="url(#creaseDown)" transform="rotate(180 26 162)"/>
+    <!-- Left facet of sharp bottom paper flap -->
+    <polygon points="0,168 26,168 26,220" fill="#93C5FD"/>
+    <!-- Right facet of sharp bottom paper flap (darker to show crisp center crease) -->
+    <polygon points="26,168 52,168 26,220" fill="#60A5FA"/>
+  </g>
+</svg>

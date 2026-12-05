@@ -38,7 +38,10 @@ export function SignInGate({ restoring = false }: { restoring?: boolean }) {
   return (
     <div className="share-landing" data-testid="sign-in-gate">
       <div className="share-landing-card">
-        <span className="topnav-logo">Papyr</span>
+        <span className="topnav-logo">
+          <img src="/papyr_icon.svg" alt="" className="topnav-logo-icon" width={26} height={26} />
+          Papyr
+        </span>
 
         {restoring ? (
           // A stored session may be about to be restored. Showing the

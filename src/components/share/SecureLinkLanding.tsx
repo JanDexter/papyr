@@ -55,7 +55,10 @@ export function SecureLinkLanding({ fragment, onOpen }: SecureLinkLandingProps) 
   return (
     <div className="share-landing">
       <div className="share-landing-card">
-        <span className="topnav-logo">Papyr</span>
+        <span className="topnav-logo">
+          <img src="/papyr_icon.svg" alt="" className="topnav-logo-icon" width={26} height={26} />
+          Papyr
+        </span>
         {error ? (
           <>
             <span className="material-symbols-outlined share-landing-icon error">link_off</span>

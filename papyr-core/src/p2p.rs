@@ -774,6 +774,10 @@ mod tests {
         (sk, vk, b64)
     }
 
+    fn test_nonce(seed: u8) -> [u8; NONCE_BYTES] {
+        std::array::from_fn(|i| seed.wrapping_add(i as u8))
+    }
+
     fn sign_parts(sk: &SigningKey, parts: &[&[u8]]) -> [u8; 64] {
         let mut msg = Vec::new();
         for p in parts {
@@ -792,12 +796,12 @@ mod tests {
         assert!(member_room_key(&room_id, &pk_b64).is_none());
 
         // Proof verification
-        let nonce = [42u8; NONCE_BYTES];
+        let nonce = test_nonce(42);
         let proof_sig = sign_parts(&sk, &[PROOF_DOMAIN, room_id.as_bytes(), &nonce]);
         let mut proof = vec![FRAME_VERSION_1, KIND_PROOF];
         proof.extend_from_slice(&proof_sig);
         assert!(check_proof_v1(&room_id, &vk, &nonce, &proof));
-        assert!(!check_proof_v1(&room_id, &vk, &[99u8; 32], &proof));
+        assert!(!check_proof_v1(&room_id, &vk, &test_nonce(99), &proof));
 
         // Update frame
         let head = [FRAME_VERSION_1, KIND_UPDATE];
@@ -869,7 +873,7 @@ mod tests {
         };
 
         // Alice authenticates using the invite binding
-        let nonce = [5u8; NONCE_BYTES];
+        let nonce = test_nonce(5);
         let x_bytes = [9u8; 32];
         let bind_sig = sign_parts(
             &inv_sk,

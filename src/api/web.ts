@@ -16,7 +16,7 @@ import { HOSTED_SYNC_URL, NO_HOSTED_SERVICE } from '../lib/hostedService';
 import {
   base64ToBytes, bytesToBase64, deletePdfBlob, getPdfBlob, putPdfBlob, sha256Hex,
 } from '../lib/localBlobStore';
-import { StorageFullError, isQuotaError } from '../lib/storageFull';
+import { StorageFullError } from '../lib/storageFull';
 import {
   deleteTexFileRecord, ensureTexFilesMigrated, listTexFileNames, putTexFile, putTexFiles, readTexFileContent,
 } from '../lib/texFileStore';
@@ -43,25 +43,137 @@ function now(): string {
 // store (#109) and workspace metadata store (#2) can raise it too.
 export { StorageFullError };
 
-/** Every localStorage write (small settings/API keys) goes through here. */
-function writeStorage(key: string, value: string): void {
+// ---------------------------------------------------------------------------
+// Encrypted browser API key store (never writes plaintext API keys to storage)
+// ---------------------------------------------------------------------------
+const KEYRING_DB = 'papyr-web-keyring';
+const KEYRING_KEY_STORE = 'master';
+const KEYRING_CIPHER_STORE = 'secrets';
+const memoryApiKeys = new Map<string, string>();
+
+interface EncryptedSecretRecord {
+  iv: Uint8Array;
+  ciphertext: ArrayBuffer;
+}
+
+function openKeyringDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(KEYRING_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(KEYRING_KEY_STORE)) db.createObjectStore(KEYRING_KEY_STORE);
+      if (!db.objectStoreNames.contains(KEYRING_CIPHER_STORE)) db.createObjectStore(KEYRING_CIPHER_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbGet<T>(db: IDBDatabase, store: string, key: string): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbPut(db: IDBDatabase, store: string, key: string, value: unknown): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function idbDelete(db: IDBDatabase, store: string, key: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getOrCreateWrappingKey(db: IDBDatabase): Promise<CryptoKey> {
+  const existing = await idbGet<CryptoKey>(db, KEYRING_KEY_STORE, 'aes-gcm-v1');
+  if (existing) return existing;
+  const generated = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false, // non-extractable
+    ['encrypt', 'decrypt'],
+  );
+  await idbPut(db, KEYRING_KEY_STORE, 'aes-gcm-v1', generated);
+  return generated;
+}
+
+async function storeEncryptedWebApiKey(provider: string, key: string): Promise<void> {
+  memoryApiKeys.set(provider, key);
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof indexedDB === 'undefined') return;
   try {
-    localStorage.setItem(`papyr:${key}`, value);
-  } catch (e) {
-    if (isQuotaError(e)) throw new StorageFullError(key);
-    throw e;
+    const db = await openKeyringDb();
+    try {
+      const wrapKey = await getOrCreateWrappingKey(db);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ciphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        wrapKey,
+        new TextEncoder().encode(key),
+      );
+      await idbPut(db, KEYRING_CIPHER_STORE, provider, { iv, ciphertext } satisfies EncryptedSecretRecord);
+    } finally {
+      db.close();
+    }
+  } catch {
+    // Fall back to in-memory map for the current session; never write plaintext to localStorage.
   }
 }
 
-function getItem<T>(key: string): T | null {
+async function getEncryptedWebApiKey(provider: string): Promise<string | null> {
+  const cached = memoryApiKeys.get(provider);
+  if (cached !== undefined) return cached;
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof indexedDB === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(`papyr:${key}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+    const db = await openKeyringDb();
+    try {
+      const wrapKey = await idbGet<CryptoKey>(db, KEYRING_KEY_STORE, 'aes-gcm-v1');
+      const rec = await idbGet<EncryptedSecretRecord>(db, KEYRING_CIPHER_STORE, provider);
+      if (!wrapKey || !rec) return null;
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: rec.iv as BufferSource },
+        wrapKey,
+        rec.ciphertext,
+      );
+      const decoded = new TextDecoder().decode(plain);
+      memoryApiKeys.set(provider, decoded);
+      return decoded;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
 }
 
-function setItem<T>(key: string, data: T): void {
-  writeStorage(key, JSON.stringify(data));
+async function deleteEncryptedWebApiKey(provider: string): Promise<void> {
+  memoryApiKeys.delete(provider);
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await openKeyringDb();
+    try {
+      await idbDelete(db, KEYRING_CIPHER_STORE, provider);
+    } finally {
+      db.close();
+    }
+  } catch {
+    // Ignore storage cleanup failure
+  }
+}
+
+async function hasEncryptedWebApiKey(provider: string): Promise<boolean> {
+  const key = await getEncryptedWebApiKey(provider);
+  return typeof key === 'string' && key.length > 0;
 }
 
 /** The stored PDF for a document, as raw bytes (OPFS / binary IndexedDB). */
@@ -494,27 +606,21 @@ export const webApi: PapyrApi = {
     URL.revokeObjectURL(a.href);
   },
 
-  // ===== Keyring (API key storage — uses localStorage in browser) =====
+  // ===== Keyring (API key storage — Web Crypto AES-256-GCM with non-extractable IndexedDB key) =====
   async storeApiKey(provider: string, key: string): Promise<void> {
-    const keys = getItem<Record<string, string>>('apiKeys') || {};
-    keys[provider] = key;
-    setItem('apiKeys', keys);
+    await storeEncryptedWebApiKey(provider, key);
   },
 
   async getApiKey(provider: string): Promise<string | null> {
-    const keys = getItem<Record<string, string>>('apiKeys') || {};
-    return keys[provider] ?? null;
+    return getEncryptedWebApiKey(provider);
   },
 
   async deleteApiKey(provider: string): Promise<void> {
-    const keys = getItem<Record<string, string>>('apiKeys') || {};
-    delete keys[provider];
-    setItem('apiKeys', keys);
+    await deleteEncryptedWebApiKey(provider);
   },
 
   async hasApiKey(provider: string): Promise<boolean> {
-    const keys = getItem<Record<string, string>>('apiKeys') || {};
-    return provider in keys && keys[provider].length > 0;
+    return hasEncryptedWebApiKey(provider);
   },
 
   // ===== Google Auth (browser OAuth popup flow) =====

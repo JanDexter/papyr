@@ -155,10 +155,12 @@ function sha256(buf) { return createHash('sha256').update(buf).digest('hex'); }
 async function download(relOrUrl, expected, name) {
   fs.mkdirSync(cacheDir, { recursive: true });
   const file = path.join(cacheDir, name);
-  if (fs.existsSync(file)) {
+  try {
     const buf = fs.readFileSync(file);
     if (!expected || sha256(buf) === expected) return buf;
-    fs.rmSync(file);
+    fs.rmSync(file, { force: true });
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
   }
   const urls = /^https:/.test(relOrUrl) ? [relOrUrl] : MIRRORS.map((m) => m + relOrUrl);
   let lastErr;
@@ -171,7 +173,9 @@ async function download(relOrUrl, expected, name) {
       if (expected && got !== expected) {
         throw new Error(`checksum mismatch for ${name}: expected ${expected}, got ${got}`);
       }
-      fs.writeFileSync(file, buf);
+      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, buf);
+      fs.renameSync(tmp, file);
       return buf;
     } catch (e) {
       lastErr = new Error(`${url}: ${e.message}`);

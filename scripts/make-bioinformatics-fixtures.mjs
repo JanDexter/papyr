@@ -73,7 +73,7 @@ const PAPERS = [
 /** Escapes LaTeX special characters. Matters for DOIs like
  * 10.1007/978-1-62703-748-8_4 where a bare _ is a math-mode subscript. */
 function esc(s) {
-  return String(s).replace(/([&%$#_{}])/g, '\\$1');
+  return String(s).replace(/\\/g, '\\textbackslash{}').replace(/([&%$#_{}])/g, '\\$1');
 }
 
 function tex(p) {

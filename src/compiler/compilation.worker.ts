@@ -131,7 +131,9 @@ async function loadManifest(base: string): Promise<TreeManifest> {
   if (!res.ok) throw new Error(missing);
   try {
     const m = await res.json() as TreeManifest;
-    if (typeof m.version !== 'string' || typeof m.format !== 'string') throw new Error('bad manifest');
+    if (typeof m.version !== 'string' || typeof m.format !== 'string' || !/^[A-Za-z0-9._-]+$/.test(m.format)) {
+      throw new Error('bad manifest');
+    }
     return m;
   } catch {
     throw new Error(missing);
@@ -224,7 +226,11 @@ async function handleInit(url: string): Promise<void> {
   try {
     channel?.terminate();
     channel = null;
-    treeUrl = new URL(url, self.location.href).href;
+    const resolved = new URL(url, self.location.href);
+    if (resolved.origin !== self.location.origin) {
+      throw new Error('TeX tree URL must be same-origin');
+    }
+    treeUrl = resolved.href;
     send({ type: 'init:progress', stage: 'Checking this server’s TeX files…' });
     await ensureEngine();
     send({ type: 'init:ready' });
@@ -314,6 +320,7 @@ function isValidWorkerMessage(message: unknown): message is WorkerInMessage {
 }
 
 self.onmessage = async (event: MessageEvent<WorkerInMessage>) => {
+  if (event.origin && event.origin !== self.location.origin) return;
   const message = event.data;
   if (!isValidWorkerMessage(message)) {
     send({ type: 'compile:error', error: 'Invalid message received by compilation worker' });

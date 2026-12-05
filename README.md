@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/papyr_icon.svg" alt="Papyr" width="84" height="84" />
+</p>
+
 <h1 align="center">Papyr</h1>
 
 <p align="center">

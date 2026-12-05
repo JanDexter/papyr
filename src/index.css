@@ -177,11 +177,22 @@ button { cursor: pointer; font-family: var(--font-label); border: none; backgrou
 .topnav > * { -webkit-app-region: no-drag; }
 
 .topnav-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-headline);
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.5px;
   color: #172554; /* blue-950 */
+  flex-shrink: 0;
+}
+
+.topnav-logo-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   flex-shrink: 0;
 }
 

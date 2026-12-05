@@ -53,7 +53,10 @@ export function ShareLanding({ token, onOpen }: ShareLandingProps) {
   return (
     <div className="share-landing">
       <div className="share-landing-card">
-        <span className="topnav-logo">Papyr</span>
+        <span className="topnav-logo">
+          <img src="/papyr_icon.svg" alt="" className="topnav-logo-icon" width={26} height={26} />
+          Papyr
+        </span>
 
         {state.kind === 'redeeming' && (
           <>

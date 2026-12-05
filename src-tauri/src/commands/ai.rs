@@ -148,14 +148,11 @@ pub async fn ai_complete(
                 .to_string())
         }
         "google" => {
-            let url = format!(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={}",
-                api_key
-            );
             let body =
                 json!({ "contents": [{ "parts": [{ "text": prompt }] }] });
             let res = client
-                .post(&url)
+                .post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("x-goog-api-key", &api_key)
                 .json(&body)
                 .send()
                 .await

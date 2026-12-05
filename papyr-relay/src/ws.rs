@@ -15,7 +15,7 @@ use papyr_core::p2p::{
     NONCE_BYTES, S_ACK, S_AWARENESS, S_CHALLENGE, S_DENIED, S_ENTRY, S_REJECT, S_SNAPSHOT,
     S_SYNCED,
 };
-use rand::RngCore;
+use rand::Rng;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -82,9 +82,7 @@ pub struct SessionContext {
 }
 
 fn make_nonce() -> [u8; NONCE_BYTES] {
-    let mut nonce = [0u8; NONCE_BYTES];
-    rand::thread_rng().fill_bytes(&mut nonce);
-    nonce
+    rand::thread_rng().gen()
 }
 
 fn now_ms() -> u64 {
