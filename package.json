@@ -23,7 +23,7 @@
     "build:wasm": "wasm-pack build papyr-core --target bundler --out-dir ../src/wasm --out-name papyr_core -- --features wasm && wasm-pack build papyr-core --target nodejs --out-dir ../src/wasm-node --out-name papyr_core -- --features wasm && node scripts/unignore-wasm.mjs"
   },
   "dependencies": {
-    "@codemirror/autocomplete": "^6.20.1",
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.10.3",
     "@codemirror/language": "^6.12.3",
     "@codemirror/legacy-modes": "^6.5.2",
