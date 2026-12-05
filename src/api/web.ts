@@ -20,6 +20,9 @@ import { StorageFullError, isQuotaError } from '../lib/storageFull';
 import {
   deleteTexFileRecord, ensureTexFilesMigrated, listTexFileNames, putTexFile, putTexFiles, readTexFileContent,
 } from '../lib/texFileStore';
+import {
+  readWorkspaceList, readWorkspaceRecord, writeWorkspaceList, writeWorkspaceRecord,
+} from '../lib/webWorkspaceStore';
 import { getCompilationService } from '../compiler/CompilationService';
 import { IndexedDBAuxFileCache } from '../compiler/AuxFileCache';
 import { useAppStore } from '../store/useAppStore';
@@ -36,20 +39,11 @@ function now(): string {
   return new Date().toISOString();
 }
 
-function getStore<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(`papyr:${key}`);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
-}
-
 // StorageFullError moved to lib/storageFull so the IndexedDB project-file
-// store (#109) can raise it too. Re-exported: callers import it from here.
+// store (#109) and workspace metadata store (#2) can raise it too.
 export { StorageFullError };
 
-/** Every localStorage write goes through here. A failed write leaves the
- * previous value in place (setItem is all-or-nothing), so the caller gets a
- * clear error and nothing else is lost. */
+/** Every localStorage write (small settings/API keys) goes through here. */
 function writeStorage(key: string, value: string): void {
   try {
     localStorage.setItem(`papyr:${key}`, value);
@@ -57,10 +51,6 @@ function writeStorage(key: string, value: string): void {
     if (isQuotaError(e)) throw new StorageFullError(key);
     throw e;
   }
-}
-
-function setStore<T>(key: string, data: T[]): void {
-  writeStorage(key, JSON.stringify(data));
 }
 
 function getItem<T>(key: string): T | null {
@@ -84,11 +74,11 @@ async function readStoredPdf(docId: string): Promise<Uint8Array> {
 /** Updates a document's SHA-256 contentHash after its bytes are stored locally. */
 async function updateDocumentHash(docId: string, bytes: Uint8Array): Promise<void> {
   const hash = await sha256Hex(bytes);
-  const docs = getStore<Document>('documents');
+  const docs = await readWorkspaceList<Document>('documents');
   const idx = docs.findIndex(d => d.id === docId);
   if (idx >= 0) {
     docs[idx] = { ...docs[idx], contentHash: hash };
-    setStore('documents', docs);
+    await writeWorkspaceList('documents', docs);
   }
 }
 
@@ -110,12 +100,12 @@ function workerUrl(): string {
 export const webApi: PapyrApi = {
   // ===== Documents =====
   async listDocuments(): Promise<Document[]> {
-    return getStore<Document>('documents');
+    return readWorkspaceList<Document>('documents');
   },
 
   async importPdf(path: string): Promise<Document> {
     // In the browser, `path` is the file name from an <input type="file">.
-    // The actual PDF base64 data is stored separately via storeFileData() after this call.
+    // The actual PDF bytes are stored separately via storeFileBytes() after this call.
     const doc: Document = {
       id: uid(),
       title: path.replace(/\.pdf$/i, '').replace(/.*[\\/]/, ''),
@@ -126,26 +116,26 @@ export const webApi: PapyrApi = {
       contentHash: '',
       blobSyncedAt: null,
     };
-    const docs = getStore<Document>('documents');
+    const docs = await readWorkspaceList<Document>('documents');
     docs.push(doc);
-    setStore('documents', docs);
+    await writeWorkspaceList('documents', docs);
     return doc;
   },
 
   async deleteDocument(id: string): Promise<void> {
-    const docs = getStore<Document>('documents').filter(d => d.id !== id);
-    setStore('documents', docs);
+    const docs = (await readWorkspaceList<Document>('documents')).filter(d => d.id !== id);
+    await writeWorkspaceList('documents', docs);
     // Cascade-delete highlights, notes, citations, and provenance links
     // matching desktop SQLite ON DELETE CASCADE (#2).
-    const allHighlights = getStore<Highlight>('highlights');
+    const allHighlights = await readWorkspaceList<Highlight>('highlights');
     const removedHighlightIds = new Set(allHighlights.filter(h => h.docId === id).map(h => h.id));
-    setStore('highlights', allHighlights.filter(h => h.docId !== id));
-    setStore('notes', getStore<Note>('notes').filter(n => n.docId !== id));
-    setStore('citations', getStore<Citation>('citations').filter(c => c.docId !== id));
+    await writeWorkspaceList('highlights', allHighlights.filter(h => h.docId !== id));
+    await writeWorkspaceList('notes', (await readWorkspaceList<Note>('notes')).filter(n => n.docId !== id));
+    await writeWorkspaceList('citations', (await readWorkspaceList<Citation>('citations')).filter(c => c.docId !== id));
     if (removedHighlightIds.size > 0) {
-      setStore(
+      await writeWorkspaceList(
         'provenanceLinks',
-        getStore<ProvenanceLink>('provenanceLinks').filter(l => !removedHighlightIds.has(l.highlightId)),
+        (await readWorkspaceList<ProvenanceLink>('provenanceLinks')).filter(l => !removedHighlightIds.has(l.highlightId)),
       );
     }
     // Remove PDF binary from OPFS / IndexedDB
@@ -230,81 +220,84 @@ export const webApi: PapyrApi = {
 
   // ===== Highlights =====
   async listHighlights(docId?: string | null): Promise<Highlight[]> {
-    const all = getStore<Highlight>('highlights');
+    const all = await readWorkspaceList<Highlight>('highlights');
     return docId ? all.filter(h => h.docId === docId) : all;
   },
 
   async createHighlight(payload: Omit<Highlight, 'id' | 'createdAt'>): Promise<Highlight> {
     const h: Highlight = { ...payload, id: uid(), createdAt: now() };
-    const all = getStore<Highlight>('highlights');
+    const all = await readWorkspaceList<Highlight>('highlights');
     all.push(h);
-    setStore('highlights', all);
+    await writeWorkspaceList('highlights', all);
     return h;
   },
 
   // ===== Provenance Links =====
   async createProvenanceLink(payload: Omit<ProvenanceLink, 'id' | 'createdAt'>): Promise<ProvenanceLink> {
     const link: ProvenanceLink = { ...payload, id: uid(), createdAt: now() };
-    const all = getStore<ProvenanceLink>('provenanceLinks');
+    const all = await readWorkspaceList<ProvenanceLink>('provenanceLinks');
     all.push(link);
-    setStore('provenanceLinks', all);
+    await writeWorkspaceList('provenanceLinks', all);
     return link;
   },
 
   async listProvenanceLinks(highlightId?: string | null, texProjectId?: string | null): Promise<ProvenanceLink[]> {
-    let all = getStore<ProvenanceLink>('provenanceLinks');
+    let all = await readWorkspaceList<ProvenanceLink>('provenanceLinks');
     if (highlightId) all = all.filter(l => l.highlightId === highlightId);
     if (texProjectId) all = all.filter(l => l.texProjectId === texProjectId);
     return all;
   },
 
   async deleteProvenanceLink(id: string): Promise<void> {
-    setStore('provenanceLinks', getStore<ProvenanceLink>('provenanceLinks').filter(l => l.id !== id));
+    await writeWorkspaceList('provenanceLinks', (await readWorkspaceList<ProvenanceLink>('provenanceLinks')).filter(l => l.id !== id));
   },
 
   // ===== Notes =====
   async listNotes(docId?: string | null): Promise<Note[]> {
-    const all = getStore<Note>('notes');
+    const all = await readWorkspaceList<Note>('notes');
     return docId ? all.filter(n => n.docId === docId) : all;
   },
 
   async createNote(payload: Omit<Note, 'id' | 'createdAt'>): Promise<Note> {
     const note: Note = { ...payload, id: uid(), createdAt: now() };
-    const all = getStore<Note>('notes');
+    const all = await readWorkspaceList<Note>('notes');
     all.push(note);
-    setStore('notes', all);
+    await writeWorkspaceList('notes', all);
     return note;
   },
 
   async updateNote(id: string, content: string): Promise<void> {
-    const all = getStore<Note>('notes');
+    const all = await readWorkspaceList<Note>('notes');
     const idx = all.findIndex(n => n.id === id);
-    if (idx >= 0) { all[idx].content = content; setStore('notes', all); }
+    if (idx >= 0) {
+      all[idx] = { ...all[idx], content };
+      await writeWorkspaceList('notes', all);
+    }
   },
 
   async deleteNote(id: string): Promise<void> {
-    setStore('notes', getStore<Note>('notes').filter(n => n.id !== id));
+    await writeWorkspaceList('notes', (await readWorkspaceList<Note>('notes')).filter(n => n.id !== id));
   },
 
   // ===== Citations =====
   async listCitations(): Promise<Citation[]> {
-    return getStore<Citation>('citations');
+    return readWorkspaceList<Citation>('citations');
   },
 
   async createCitation(payload: Omit<Citation, 'id' | 'createdAt'>): Promise<Citation> {
     const c: Citation = { ...payload, id: uid(), createdAt: now() };
-    const all = getStore<Citation>('citations');
+    const all = await readWorkspaceList<Citation>('citations');
     all.push(c);
-    setStore('citations', all);
+    await writeWorkspaceList('citations', all);
     return c;
   },
 
   async deleteCitation(id: string): Promise<void> {
-    setStore('citations', getStore<Citation>('citations').filter(c => c.id !== id));
+    await writeWorkspaceList('citations', (await readWorkspaceList<Citation>('citations')).filter(c => c.id !== id));
   },
 
   async exportBibtex(): Promise<string> {
-    const citations = getStore<Citation>('citations');
+    const citations = await readWorkspaceList<Citation>('citations');
     return citations.map(c => c.rawBibtex || `@article{${c.bibtexKey},\n  author = {${c.author}},\n  title = {${c.title}},\n  year = {${c.year}}\n}`).join('\n\n');
   },
 
@@ -317,9 +310,9 @@ export const webApi: PapyrApi = {
       bibFile: 'references.bib',
       createdAt: now(),
     };
-    const all = getStore<TexProject>('texProjects');
+    const all = await readWorkspaceList<TexProject>('texProjects');
     all.push(project);
-    setStore('texProjects', all);
+    await writeWorkspaceList('texProjects', all);
     // Project files live in IndexedDB, one record per file (#109).
     const defaultContent = `\\documentclass{article}\n\\begin{document}\n\\title{${name}}\n\\maketitle\n\nYour content here.\n\n\\end{document}\n`;
     await putTexFiles(project.id, { 'main.tex': defaultContent, 'references.bib': '' });
@@ -330,7 +323,7 @@ export const webApi: PapyrApi = {
     // Called on every app start, so this is where the one-time move of old
     // localStorage project files into IndexedDB happens (#109).
     await ensureTexFilesMigrated();
-    return getStore<TexProject>('texProjects');
+    return readWorkspaceList<TexProject>('texProjects');
   },
 
   async readTexFile(projectId: string, filename: string): Promise<string> {
@@ -383,7 +376,7 @@ export const webApi: PapyrApi = {
     }
 
     // Get the project configuration for the root file
-    const projects = getStore<TexProject>('texProjects');
+    const projects = await readWorkspaceList<TexProject>('texProjects');
     const project = projects.find(p => p.id === projectId);
     if (!project) {
       return {
@@ -460,20 +453,20 @@ export const webApi: PapyrApi = {
 
   // ===== Synthesis =====
   async getSynthesis(): Promise<Synthesis | null> {
-    return getItem<Synthesis>('synthesis');
+    return readWorkspaceRecord<Synthesis>('synthesis');
   },
 
   async saveSynthesis(content: string, noteCount: number): Promise<Synthesis> {
     const s: Synthesis = { content, noteCount, generatedAt: now() };
-    setItem('synthesis', s);
+    await writeWorkspaceRecord('synthesis', s);
     return s;
   },
 
   // ===== Export =====
   async exportWorkspace(_destPath: string): Promise<void> {
-    // Include every project's IndexedDB LaTeX files (#109) and provenance
-    // links so browser exports are complete local backups (#2).
-    const texProjects = getStore<TexProject>('texProjects');
+    // Include every project's IndexedDB LaTeX files (#109), structured
+    // IndexedDB workspace records, and provenance links (#2).
+    const texProjects = await readWorkspaceList<TexProject>('texProjects');
     const texFiles: Record<string, Record<string, string>> = {};
     for (const proj of texProjects) {
       const names = await listTexFileNames(proj.id);
@@ -484,14 +477,14 @@ export const webApi: PapyrApi = {
       texFiles[proj.id] = files;
     }
     const data = {
-      documents: getStore('documents'),
-      notes: getStore('notes'),
-      citations: getStore('citations'),
-      highlights: getStore('highlights'),
-      provenanceLinks: getStore('provenanceLinks'),
+      documents: await readWorkspaceList('documents'),
+      notes: await readWorkspaceList('notes'),
+      citations: await readWorkspaceList('citations'),
+      highlights: await readWorkspaceList('highlights'),
+      provenanceLinks: await readWorkspaceList('provenanceLinks'),
       texProjects,
       texFiles,
-      synthesis: getItem('synthesis'),
+      synthesis: await readWorkspaceRecord('synthesis'),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

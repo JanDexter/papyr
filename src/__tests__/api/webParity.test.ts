@@ -3,20 +3,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { webApi } from '../../api/web';
 import { resetBlobStoreForTests } from '../../lib/localBlobStore';
 import { resetTexFileStoreForTests } from '../../lib/texFileStore';
+import { clearWorkspaceStoreForTests } from '../../lib/webWorkspaceStore';
 import { IndexedDBAuxFileCache } from '../../compiler/AuxFileCache';
 import { useAppStore } from '../../store/useAppStore';
 
 describe('webApi desktop-parity behaviors (#2, #3)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
     resetBlobStoreForTests();
     resetTexFileStoreForTests();
+    await clearWorkspaceStoreForTests();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     resetBlobStoreForTests();
     resetTexFileStoreForTests();
+    await clearWorkspaceStoreForTests();
   });
 
   it('computes SHA-256 contentHash and stores/reads binary PDF bytes without base64', async () => {
