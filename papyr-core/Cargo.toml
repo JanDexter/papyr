@@ -22,14 +22,15 @@ serde_json = "1"
 wasm-bindgen = { version = "=0.2.127", optional = true }
 serde-wasm-bindgen = { version = "0.6", optional = true }
 
-# Token signing and verification, behind a feature for the same reason: the
-# browser build never verifies a JWT, so it should not carry the curve
-# arithmetic to do so. The auth Lambda and the Worker turn this on.
+# Token signing/verification and E2EE relay wire protocol verification, behind
+# features so the browser build never carries curve arithmetic it never calls.
 ed25519-dalek = { version = "2", optional = true }
 base64 = { version = "0.22", optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [features]
 default = []
 wasm = ["dep:wasm-bindgen", "dep:serde-wasm-bindgen"]
 jwt = ["dep:ed25519-dalek", "dep:base64"]
+p2p = ["dep:ed25519-dalek", "dep:base64", "dep:sha2"]
 

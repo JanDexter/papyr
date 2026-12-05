@@ -12,10 +12,10 @@ The goal of the Open Core edition is to deliver the complete local-first researc
 
 Everything needed for individual researchers, students, and self-hosted teams:
 
-- **Shared Rust Core (`papyr-core/`):** Pure Rust parsing, SyncTeX, BibTeX, DOI extraction, and document analysis compiled natively into the desktop binary and to WebAssembly (`wasm32-unknown-unknown`) for the browser.
-- **Desktop App (`src-tauri/`):** Tauri v2 + Rust + SQLite + native `pdflatex` + local AI.
-- **Web App (`src/`):** React 19 + TypeScript UI shell backed by browser storage (`IndexedDB` / `localStorage`), `papyr-core` WASM, local in-browser pdfLaTeX + BibTeX compilation (`src/compiler/`, [#35](browser-latex.md)), local AI (`/v1/chat/completions`), and E2EE secure links (`src/p2p/`).
-- **Self-Hosted Relay (`relay/`):** Single-container static web server + E2EE ciphertext relay + `/healthz`, Prometheus `/metrics`, structured JSON logs, and backup/restore tooling.
+- **Shared Rust Core (`papyr-core/`):** Pure Rust parsing, SyncTeX, BibTeX, DOI extraction, E2EE v1/v2 wire verification (`p2p` feature), and document analysis compiled natively into the desktop/relay binaries and to WebAssembly (`wasm32-unknown-unknown`) for the browser.
+- **Desktop App (`src-tauri/`):** Tauri v2 + Rust + SQLite + native `pdflatex -synctex=-1` + local AI.
+- **Web App (`src/`):** React 19 + TypeScript UI shell backed by browser OPFS + IndexedDB (`localBlobStore`, `webWorkspaceStore`, `texFileStore`), `papyr-core` WASM, standalone local-resource PDF rendering (`OffscreenCanvas` + `ImageBitmap` + hardware-scaled concurrency), local in-browser pdfLaTeX + BibTeX compilation (`src/compiler/`, [#35](browser-latex.md)), offline PWA Service Worker (`public/sw.js`), local AI (`/v1/chat/completions`), and E2EE secure links (`src/p2p/`).
+- **Self-Hosted Rust Relay (`papyr-relay/`):** Single-binary distroless Rust container (`tokio` + `hyper` + `tokio-tungstenite` linking `papyr-core`) serving the static web bundle, gzipped TeX Live tree, E2EE ciphertext relay, `/healthz`, Prometheus `/metrics`, structured JSON logs with secret/room-id scrubbing, built-in `--healthcheck`, and Open Core extension traits (`AuthHook`, `QuotaPolicy`, `AuditSink`) for `papyr-pro`.
 
 Open Core (`selfHosted: true`) is the default build mode (`npm run dev`, `npm run build`, Docker image).
 
@@ -37,11 +37,12 @@ Enterprise UI routes/gates are opt-in at build time via `VITE_SELF_HOSTED=0` or 
 All core logic is consolidated in Rust (`papyr-core` and `src-tauri`), with TypeScript restricted to browser UI, CodeMirror/pdf.js bindings, and Web Worker orchestration:
 
 - **Current Rust Cargo workspace (`Cargo.toml` at repo root):**
-  - `papyr-core`: pure Rust (`cdylib` for WASM + `rlib` for native Tauri).
-  - `src-tauri`: native Tauri v2 desktop backend (`rusqlite`, filesystem, `pdflatex`, `reqwest` local/BYOK AI, OS keyring).
-- **Planned Rust consolidation (next phase):**
-  1. **Rust `papyr-relay`:** Replace the Node.js `relay/` server with a Rust `tokio` + `axum` + `tokio-tungstenite` binary linking `papyr-core` directly, preserving wire compatibility (v1/v2 frames, `<room>.log`/`<room>.snap`, CSP headers, gzip `/texlive/`, `/metrics`), and exposing Rust extension traits (`AuthHook`, `QuotaPolicy`, `AuditSink`, `RoomStorageBackend`) for `papyr-pro`.
-  2. **Single-source protocol & workspace logic in `papyr-core`:** Port E2EE v1/v2 frame/membership verification, `.zip` workspace export/import, PDF metadata/DOI extraction, shared LaTeX pass planning, and full-text indexing into `papyr-core` (native + WASM).
+  - `papyr-core`: pure Rust (`cdylib` for WASM + `rlib` for native Tauri & `papyr-relay`), including the E2EE v1/v2 wire protocol (`p2p` feature).
+  - `papyr-relay`: pure-Rust self-hosted E2EE WebSocket relay and static web server (`tokio` + `hyper` + `tokio-tungstenite`), shipping in a zero-Node distroless container with `AuthHook`, `QuotaPolicy`, and `AuditSink` extension traits for `papyr-pro`.
+  - `src-tauri`: native Tauri v2 desktop backend (`rusqlite`, filesystem, `pdflatex -synctex=-1`, `reqwest` local/BYOK AI, OS keyring).
+- **Next Rust consolidation items:**
+  1. **Shared LaTeX build pass planner in `papyr-core` (`#1`):** Single-source pass-planning & bibliography/rerun detection for native desktop and browser WASM compilers.
+  2. **Workspace `.zip` export/import & local PDF metadata/DOI extraction in `papyr-core` (`#2`):** Native + WASM bindings so browser exports produce desktop-compatible `.zip` backups and extract PDF metadata locally without a server.
 
 ---
 
@@ -51,7 +52,7 @@ The web version is designed to use **client-side CPU, GPU, RAM, and storage** â€
 
 - **Zero server-side compute:** The server delivers only static assets (app bundle, `papyr-core` WASM, and on-demand gzipped TeX files). No user LaTeX source or PDF bytes are rendered on a server.
 - **In-browser TeX compilation (`#35`):** Runs SwiftLaTeX's pdfTeX + BibTeX in a dedicated Web Worker (`src/compiler/compilation.worker.ts`) and caches the format and fetched TeX files in `IndexedDB`.
-- **Current browser renderer (`pdf.js`):** Renders pages in `CompiledPDFViewer.tsx` (virtualized viewport margin, off-screen canvas swap) and `PDFJSViewer.tsx`.
+- **Local browser renderer (`pdf.js` + `pdfRenderConfig.ts`):** `CompiledPDFViewer.tsx` and `PDFJSViewer.tsx` scale concurrent page rendering to `navigator.hardwareConcurrency` / `navigator.deviceMemory`, render via `OffscreenCanvas` + GPU `ImageBitmap` (`bitmaprenderer`) when available, read PDFs directly as raw binary from OPFS/IndexedDB without base64 RAM bloat, and work completely standalone in the browser with no desktop app required.
 
 ---
 

@@ -90,8 +90,10 @@ function licenseOf(pkg) {
 
 const groups = [
   ['Web app (bundled into the served JavaScript, CSS, fonts and workers)', collect(repo)],
-  ['Relay server (relay/node_modules)', collect(path.join(repo, 'relay'))],
 ];
+if (existsSync(path.join(repo, 'relay', 'node_modules'))) {
+  groups.push(['Legacy Node.js relay server (relay/node_modules)', collect(path.join(repo, 'relay'))]);
+}
 
 const missing = [];
 let out = 'Papyr: third-party software notices\n'

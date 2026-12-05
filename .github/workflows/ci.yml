@@ -106,17 +106,20 @@ jobs:
       - name: Workspace tests
         run: cargo test --workspace
 
-      # The jwt module is behind a feature so the browser build does not
-      # carry curve arithmetic it never calls. Its tests only exist when the
-      # feature is on, and a test that never runs is not a test.
-      - name: Core tests (jwt)
-        run: cargo test -p papyr-core --features jwt
+      # The jwt and p2p modules are behind features so the browser WASM build
+      # does not carry curve arithmetic it never calls.
+      - name: Core tests (jwt, p2p)
+        run: |
+          cargo test -p papyr-core --features jwt
+          cargo test -p papyr-core --features p2p
 
       - name: Workspace clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Core clippy (jwt)
-        run: cargo clippy -p papyr-core --all-targets --features jwt -- -D warnings
+      - name: Core clippy (jwt, p2p)
+        run: |
+          cargo clippy -p papyr-core --all-targets --features jwt -- -D warnings
+          cargo clippy -p papyr-core --all-targets --features p2p -- -D warnings
 
   # The self-hosted install as people run it (#99): the Docker image built
   # and started with Compose, then checked from outside. Nothing else in CI

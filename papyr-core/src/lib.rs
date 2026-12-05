@@ -22,6 +22,8 @@ pub mod doi;
 pub mod jwt;
 pub mod latex;
 pub mod log;
+#[cfg(feature = "p2p")]
+pub mod p2p;
 pub mod rooms;
 pub mod sync;
 pub mod synctex;
