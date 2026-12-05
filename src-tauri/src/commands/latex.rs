@@ -1,5 +1,7 @@
 use crate::db::DbState;
-use crate::models::{CompileError, CompileResult, TexProject};
+#[cfg(test)]
+use crate::models::CompileError;
+use crate::models::{CompileResult, TexProject};
 use base64::Engine;
 use chrono::Utc;
 use std::path::PathBuf;
@@ -232,61 +234,39 @@ pub fn list_tex_files(project_id: String, app: AppHandle) -> Result<Vec<String>,
     Ok(files)
 }
 
-/// One external program in a compile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CompileStep {
-    Pdflatex,
-    Bibtex,
-}
+use papyr_core::build::{
+    analyze_project_sources, has_errors, run_planned_compile, BuildStep, PassPlanner,
+    DEFAULT_MAX_PASSES,
+};
 
-/// Whether the log reports a failure.
-///
-/// `parse_log` returns warnings in the same list as errors, and this used to
-/// be `!entries.is_empty()`. A warning is not a failed compile: the default
-/// template warns on its first pass ("File `main.out' has changed. Rerun"),
-/// and anything with a `\ref` or `\cite` warns until it has been rerun. Each
-/// of those skipped bibtex and the reruns, and came back with no PDF, so the
-/// first compile of a new project showed nothing in the preview (#83).
-fn has_errors(entries: &[CompileError]) -> bool {
-    entries
-        .iter()
-        .any(|e| e.error_type == papyr_core::ErrorType::Error)
-}
+/// One external program in a compile, backed by `papyr_core::build::BuildStep` (#1).
+type CompileStep = BuildStep;
 
-/// Runs pdflatex, bibtex, then pdflatex twice more, and returns the last
-/// pass's diagnostics. `run` executes one step and returns its log, which
-/// keeps the sequencing testable without a TeX installation.
-///
-/// Only a failure to start the first pdflatex is returned as an error;
-/// that is how a missing TeX installation is told apart from a document
-/// that does not compile.
-fn run_compile_passes<F>(mut run: F) -> std::io::Result<Vec<CompileError>>
+/// Runs pdflatex, bibtex, then pdflatex twice more via `papyr_core::build`,
+/// returning the last pass's diagnostics.
+#[cfg(test)]
+fn run_compile_passes<F>(run: F) -> std::io::Result<Vec<CompileError>>
 where
     F: FnMut(CompileStep) -> std::io::Result<String>,
 {
-    let mut entries = papyr_core::parse_log(&run(CompileStep::Pdflatex)?);
+    run_planned_compile(PassPlanner::full_bibtex_cycle(), run)
+}
 
-    if !has_errors(&entries) {
-        // bibtex is best-effort: a document with no \cite/\bibliography will
-        // make it complain but still exit fine, and it's a no-op if the
-        // binary isn't installed. Two more pdflatex passes settle the
-        // resolved citations and any cross-references they shifted.
-        let _ = run(CompileStep::Bibtex);
-
-        for _ in 0..2 {
-            match run(CompileStep::Pdflatex) {
-                Ok(log) => {
-                    entries = papyr_core::parse_log(&log);
-                    if has_errors(&entries) {
-                        break;
-                    }
+/// Reads all top-level `.tex` sources in `dir` to detect bibliography backend
+/// (`bibtex` vs `biber`) and whether a bibliography pass is needed (#1).
+fn project_build_profile(dir: &std::path::Path) -> papyr_core::build::ProjectBuildProfile {
+    let mut sources = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("tex") && is_plain_file_in(dir, &path) {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    sources.push(content);
                 }
-                Err(_) => break,
             }
         }
     }
-
-    Ok(entries)
+    analyze_project_sources(sources.iter().map(String::as_str))
 }
 
 #[tauri::command]
@@ -305,14 +285,20 @@ pub fn compile_latex(
         root_file_of(&conn, &project_id)
     };
     let stem = root_stem(&root).to_string();
+    let profile = project_build_profile(&dir);
+    let planner = PassPlanner::adaptive(profile, DEFAULT_MAX_PASSES);
 
-    let entries = run_compile_passes(|step| {
+    let entries = run_planned_compile(planner, |step| -> std::io::Result<String> {
         let output = match step {
             CompileStep::Pdflatex => std::process::Command::new("pdflatex")
                 .args(pdflatex_args(&root))
                 .current_dir(&dir)
                 .output(),
             CompileStep::Bibtex => std::process::Command::new("bibtex")
+                .arg(&stem)
+                .current_dir(&dir)
+                .output(),
+            CompileStep::Biber => std::process::Command::new("biber")
                 .arg(&stem)
                 .current_dir(&dir)
                 .output(),
@@ -793,7 +779,7 @@ l.7 \\nosuchcommand
         let entries = run_compile_passes(|step| {
             steps.borrow_mut().push(step);
             match step {
-                CompileStep::Bibtex => Ok(String::new()),
+                CompileStep::Bibtex | CompileStep::Biber => Ok(String::new()),
                 CompileStep::Pdflatex => {
                     let log = logs[pass.min(logs.len() - 1)];
                     pass += 1;
@@ -890,7 +876,7 @@ l.7 \\nosuchcommand
         let entries = run_compile_passes(|step| {
             steps.borrow_mut().push(step);
             match step {
-                CompileStep::Bibtex => {
+                CompileStep::Bibtex | CompileStep::Biber => {
                     Err(std::io::Error::new(std::io::ErrorKind::NotFound, "program not found"))
                 }
                 CompileStep::Pdflatex => Ok(CLEAN_LOG.to_string()),

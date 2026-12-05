@@ -17,6 +17,7 @@
 
 pub mod access;
 pub mod bib;
+pub mod build;
 pub mod doi;
 #[cfg(feature = "jwt")]
 pub mod jwt;
@@ -35,6 +36,11 @@ mod wasm;
 
 pub use access::Role;
 pub use bib::{parse_bib, parse_bib_keys, BibEntry};
+pub use build::{
+    analyze_project_sources, detect_bib_backend, has_bibliography_commands, has_errors,
+    needs_rerun, parse_bibtex_log, run_planned_compile, BibBackend, BuildStep, PassPlanner,
+    ProjectBuildProfile, DEFAULT_MAX_PASSES,
+};
 pub use doi::find_doi;
 #[cfg(feature = "jwt")]
 pub use jwt::{Claims, JwtError, RoomGrant, Scope};
