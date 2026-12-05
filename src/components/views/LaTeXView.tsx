@@ -41,9 +41,10 @@ import {
 import { Compartment, EditorState } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
-  indentOnInput, syntaxHighlighting, defaultHighlightStyle,
+  indentOnInput, syntaxHighlighting,
   bracketMatching, foldGutter, foldKeymap, indentUnit,
 } from '@codemirror/language';
+import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
 import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from '@codemirror/autocomplete';
 import { searchKeymap } from '@codemirror/search';
 import { lintKeymap } from '@codemirror/lint';
@@ -607,7 +608,7 @@ export function LaTeXView() {
         dropCursor(),
         EditorState.allowMultipleSelections.of(true),
         indentOnInput(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        syntaxHighlighting(oneDarkHighlightStyle, { fallback: true }),
         bracketMatching(),
         closeBrackets(),
         autocompletion({ override: [latexAC] }),
@@ -1013,7 +1014,7 @@ export function LaTeXView() {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
                   borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-                  color: secureSnapshot?.status === 'connected' ? 'var(--tertiary)' : secureSnapshot?.status === 'connecting' ? 'var(--secondary)' : 'var(--error, #b3261e)',
+                  color: secureSnapshot?.status === 'connected' ? 'var(--tertiary-fixed)' : secureSnapshot?.status === 'connecting' ? 'var(--on-surface-variant)' : 'var(--error-container, #ffdad6)',
                   background: 'var(--surface-container-low)',
                 }}
               >

@@ -56,30 +56,12 @@ The web version is designed to use **client-side CPU, GPU, RAM, and storage** �
 
 ---
 
-## 4. Public Release Readiness Checklist
+## 4. Roadmap
 
-1. [x] Fresh Tauri updater signing keypair generated (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, `TAURI_SIGNING_PRIVATE_KEY` configured in GitHub Actions secrets).
-2. [x] Full CI matrix (`frontend`, `backend`, `selfhost`, `desktop` on Windows/macOS/Linux, `secrets`) green on `master`.
-3. [x] Clean Open Core commit history, `AGPL-3.0-only` licensing, `CONTRIBUTING.md`, and `SECURITY.md` in place.
-4. [x] Public repository visibility enabled (activating desktop auto-updates on stable releases as documented in [`docs/releasing.md`](releasing.md)).
-5. [ ] Verify `ghcr.io/jandexter/papyr` package linkage and public visibility in GitHub Packages settings on the next release tag.
+Tracked engineering milestones after the Open Core baseline:
 
----
-
-## 5. Next-Phase Roadmap (Parity & Local-Resource Web Renderer)
-
-Tracked engineering milestones after Open Core baseline:
-
-1. **`papyr-core` Rust Consolidation:** Port shared LaTeX pass planning, `.zip` workspace export/import (`export.rs`), and PDF metadata/DOI extraction into `papyr-core` (native + WASM) so web and desktop share identical build behavior, `.zip` backups, and metadata parsing.
+1. **`papyr-core` Rust Consolidation:** Expose `papyr-core`'s shared LaTeX pass planner (`build.rs`) to the browser via `wasm-bindgen`, and port `.zip` workspace export/import and local PDF metadata/DOI extraction into `papyr-core` (native + WASM) so web and desktop share identical build behavior, `.zip` backups, and metadata parsing.
 2. **Web ↔ Desktop Feature Parity:**
    - Wire `cleanTexAux`, `readCompiledPdf`, and `openPdf` on web to local `AuxFileCache` and compiled Blob URLs.
-   - Enable `-synctex=1` on desktop and browser pdfTeX and wire `papyr-core`'s existing `SyncTex` WASM bindings into `LaTeXView` and `CompiledPDFViewer`.
-   - Move web structured metadata off 5 MB `localStorage` into `IndexedDB` and binary PDFs/TeX files into **OPFS** (eliminating base64 encoding/decoding overhead), compute real SHA-256 `contentHash` on import, and cascade-delete provenance/citations on document delete.
+   - Add SyncTeX support for in-browser builds once the WASM TeX engine supports `\synctex` (desktop already runs `pdflatex -synctex=-1` with `papyr-core` SyncTeX parsing).
    - Retire legacy KaTeX HTML preview once the visual editor and in-browser PDF compilation cover all workflows.
-   - Add a same-origin offline Service Worker (PWA) so previously loaded pages and cached TeX trees work completely offline.
-3. **Standalone Local-Resource Web Renderer (No Desktop App Required):**
-   - Unify `CompiledPDFViewer` and `PDFJSViewer` onto a local-resource browser rendering pipeline (dynamic render concurrency from `navigator.hardwareConcurrency`, `OffscreenCanvas` / `ImageBitmap` GPU-composited drawing where supported, high-DPI zoom-aware re-rendering, and zero base64 PDF RAM duplication).
-   - Move web structured metadata off 5 MB `localStorage` into `IndexedDB` and binary PDFs into OPFS / binary `IndexedDB`.
-   - Keep all LaTeX compilation (WASM Web Worker), PDF rasterization, and `papyr-core` WASM analysis 100% standalone in the browser — never requiring the desktop app or a server-side renderer.
-   - Add a same-origin offline Service Worker (PWA) so previously loaded pages and cached TeX trees work completely offline.
-4. **Rust `papyr-relay`:** Port `relay/` to Rust (`papyr-relay`) with `papyr-core` E2EE validation and `papyr-pro` extension traits, shipping a static distroless Rust container.

@@ -15,6 +15,8 @@
 ## Contents
 
 - [What Papyr is](#what-papyr-is)
+- [Screenshots](#screenshots)
+- [Quick Setup & How-To Guide](#quick-setup--how-to-guide)
 - [Status](#status)
 - [Self-hosting](#self-hosting)
   - [What you need](#what-you-need)
@@ -57,6 +59,102 @@
 
 ---
 
+## Screenshots
+
+### Multi-File LaTeX Editor & In-Browser pdfLaTeX / BibTeX Compilation
+Compiles multi-file LaTeX projects and BibTeX references directly in the browser (WebAssembly) or natively via `pdflatex -synctex=-1` on desktop — with zero server-side rendering.
+
+![Papyr LaTeX Editor with in-browser pdfLaTeX and BibTeX live preview](docs/screenshots/latex-editor.png)
+
+### End-to-End Encrypted Co-Editing (Two Independent Instances)
+Two separate browser sessions co-editing the same project live through the pure-Rust `papyr-relay` (`AES-256-GCM` ciphertext, `Ed25519` signed frames, padded payloads, single-use invites, and live epoch key rotation on removal).
+
+![Two independent Papyr browser instances co-editing via E2EE Rust relay](docs/screenshots/e2ee-collaboration.png)
+
+### Local PDF Library, Reader, Highlights, Notes & Citations
+PDFs stay on your machine (OPFS + IndexedDB in the browser; SQLite + disk on desktop). Select any passage to create highlights, conceptual notes, and BibTeX citations.
+
+![Papyr PDF reader with highlights, notes, and citations](docs/screenshots/pdf-reader.png)
+
+---
+
+## Quick Setup & How-To Guide
+
+### Step 1 — Run Papyr Locally
+
+Pick whichever edition fits your workflow:
+
+1. **Self-hosted web app + Rust relay (Docker, fastest):**
+   ```bash
+   docker run -d --name papyr \
+     -p 127.0.0.1:8787:8787 \
+     -v papyr-data:/data \
+     --restart unless-stopped \
+     ghcr.io/jandexter/papyr:0.2.0
+   # Open http://localhost:8787
+   ```
+   For multi-device LAN/internet access (required by browser Web Crypto for Secure Links), use Docker Compose + Caddy HTTPS (`DOMAIN=papyr.example.org docker compose --profile https up -d`). See [Self-hosting](#self-hosting) below.
+
+2. **Desktop app (Windows / macOS / Linux):**
+   Download the installer for your OS from [Releases](https://github.com/JanDexter/papyr/releases) (`Setup.exe`, `.dmg`, `.AppImage`, or `.deb`). Install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org) if you want native `pdflatex` + SyncTeX compilation.
+
+3. **From source (Rust + Node.js):**
+   ```bash
+   git clone https://github.com/JanDexter/papyr.git && cd papyr
+   npm ci
+   VITE_SELF_HOSTED=1 VITE_RELAY_URL=same-origin npm run build
+   node scripts/fetch-texlive.mjs --out dist/texlive
+   STATIC_DIR=dist DATA_DIR=./relay-data PORT=8787 cargo run --release --bin papyr-relay
+   ```
+
+### Step 2 — Set Up Local Private AI (Gemma 4 via Ollama or `llama.cpp`)
+
+Papyr uses the standard OpenAI-compatible chat endpoint (`/v1/chat/completions`), so any lightweight local Gemma 4 setup works out of the box on laptops with ~4 GB+ VRAM or unified memory:
+
+**Option 1: Ollama (recommended for everyday use)**
+1. Install [Ollama](https://ollama.com) and pull a lightweight Gemma 4 model:
+   ```bash
+   ollama pull hf.co/unsloth/gemma-4-E2B-it-GGUF:Q4_K_M   # ~3.1 GB, great for 4-8 GB GPUs
+   # Or use Ollama's default tag on 8+ GB systems:
+   ollama pull gemma4:e2b
+   ```
+2. Allow your browser origin to call Ollama (CORS) before starting `ollama serve`:
+   - **Linux / macOS:**
+     ```bash
+     OLLAMA_ORIGINS="http://localhost:8787,https://papyr.example.org" ollama serve
+     ```
+   - **Windows PowerShell:**
+     ```powershell
+     $env:OLLAMA_ORIGINS = "http://localhost:8787"
+     ollama serve
+     ```
+3. In Papyr, open **Settings → AI Engine → Local (Private)**, set **Local AI server** to `http://localhost:11434`, set **Model** to `hf.co/unsloth/gemma-4-E2B-it-GGUF:Q4_K_M` (or `gemma4:e2b`), and click **Save Settings**.
+
+**Option 2: `llama.cpp` (`llama-server`)**
+1. Start `llama-server` pointing at any GGUF weight (for example `gemma-4-E2B-it-UD-IQ2_M.gguf` or `gemma-4-E2B-it-Q4_K_M.gguf`; `llama-server` enables CORS automatically):
+   ```bash
+   llama-server -m gemma-4-E2B-it-UD-IQ2_M.gguf --host 127.0.0.1 --port 8080 -ngl 99 -c 4096 --alias gemma-4-E2B --no-webui
+   # Add -ngl 0 if running CPU-only without a GPU
+   ```
+2. In Papyr **Settings → AI Engine → Local (Private)**, enter `http://localhost:8080` and model `gemma-4-E2B`, then click **Save Settings**.
+3. Open **LaTeX Editor** (or **AI Insights**) → right sidebar **AI** tab to chat with your local model, use **AI Expand** on cards in **Notes**, and click **Generate Synthesis** on **Dashboard** once you have 5+ notes.
+
+### Step 3 — Share & Co-Edit Across Two Devices/Browsers (E2EE Secure Links)
+
+1. On **Instance 1 (Owner)**, open **LaTeX Editor** and click **Secure link**.
+2. Confirm the **Relay** address (`ws://localhost:8787` when running locally, or `wss://papyr.example.org` behind HTTPS), then click **Start sharing**.
+3. Under **Invite someone**, enter a collaborator label (for example `Alex`), pick **Can edit** or **Can view**, optionally choose an expiry, and click **Create invite**.
+4. Send the generated single-use invite URL (`/s#c=i2...`) privately to **Instance 2 (Collaborator)** — opening it in a second browser window, incognito profile, or another machine immediately strips the secret fragment from the address bar.
+5. Click **Open document** on Instance 2: edits sync live both ways in milliseconds, multi-file additions replicate automatically, the relay stores only encrypted ciphertext, and removing a member immediately rotates the room's content key epoch (`Access revoked`).
+
+### Step 4 — Build Your Local Research Library & Knowledge Graph
+
+1. Open **Library → Upload Document** (or drop PDFs into the sidebar) to store PDFs locally (`OPFS` + `IndexedDB` in browser, SQLite on desktop).
+2. Open any PDF, highlight text spans to create **Highlights**, **Notes** (`AI Expand` supported), or **BibTeX Citations** (exportable or insertable directly into LaTeX), and explore connections in **Knowledge Graph**.
+3. Use **Settings → Export Workspace** at any time to download a complete local backup (`.json` on web, `.zip` on desktop).
+
+---
+
 ## Status
 
 **0.2.0 — Papyr Open Core (`AGPL-3.0-only`).** Self-hosting is the default way to run Papyr for individuals and teams: one distroless Rust container (`papyr-relay`) serves the web app, in-browser TeX tree, and end-to-end encrypted relay, while all PDF rendering, LaTeX compilation, and workspace storage run locally on each user's machine.
@@ -64,7 +162,7 @@
 What is tested on every change (CI) or before each release:
 
 - The web app and relay as one Docker image: built, started and tested in CI. The end-to-end suite runs against it, checking security headers, that no third party is contacted, the editor, secure links (editors, viewers, replaced links), export and reload.
-- The full self-hosted suite with real PDFs and a local model (Qwen2.5-0.5B on llama.cpp, CPU), over plain HTTP and over HTTPS through Caddy.
+- The full self-hosted suite with real PDFs, in-browser pdfLaTeX/BibTeX compilation, two-instance E2EE room co-editing (`papyr-relay`), and local OpenAI-compatible AI servers (Ollama, `llama.cpp`, LM Studio), over HTTP and HTTPS through Caddy.
 - The desktop app end to end: the real app with native file dialogs, SQLite, `pdflatex` with the preview, local AI through Rust, and a secure link with a browser collaborator.
 - Relay load: 80 editors typing in 20 documents, edits arrive in a median of 144 ms (p99 200 ms) with about 45 MB of memory.
 
@@ -488,7 +586,7 @@ Conventions: every change has a GitHub issue and a branch named `issue-<N>-<slug
 
 Papyr is a **Rust-first Open Core** project licensed under `AGPL-3.0-only`. Browser LaTeX compilation and PDF rendering execute locally on the user's own machine resources, with zero server-side rendering or compilation.
 
-- [`docs/open-core.md`](docs/open-core.md) — Open Core vs. Commercial (`papyr-pro`) boundary, Rust-first architecture, local-machine rendering commitment, launch checklist, and roadmap.
+- [`docs/open-core.md`](docs/open-core.md) — Open Core vs. Commercial (`papyr-pro`) boundary, Rust-first architecture, local-machine rendering commitment, and roadmap.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — CLA terms, coding conventions, privacy/CSP rules, and verification checklist.
 
 ---
@@ -511,6 +609,7 @@ Papyr is a **Rust-first Open Core** project licensed under `AGPL-3.0-only`. Brow
 | `e2e/`, `e2e-selfhost/`, `e2e-desktop/` | Playwright suites: dev server, self-hosted install, desktop app. |
 | `docs/self-hosting.md` | The self-hosting reference: threat model, configuration, operations, wire format. |
 | `docs/open-core.md` | Open Core boundaries (`papyr` vs. `papyr-pro`), Rust-first architecture, local-resource rendering, and roadmap. |
+| `docs/screenshots/` | Verified v0.2.0 application screenshots (LaTeX editor, two-instance E2EE sync, PDF reader). |
 | `SECURITY.md` | Private vulnerability reporting policy and security architecture summary. |
 
 ---

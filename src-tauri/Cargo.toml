@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # Parsing and document logic shared with the browser and Worker builds.
 papyr-core = { path = "../papyr-core" }
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
@@ -25,11 +25,11 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 sha2 = "0.11.0"
 base64 = "0.23.0"
 keyring = "4"
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14"
 urlencoding = "2"
 open = "5"
 rand = "0.8"

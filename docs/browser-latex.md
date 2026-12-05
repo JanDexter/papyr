@@ -109,6 +109,7 @@ engine itself runs in a separate worker.
   A project that would need it is refused with the reason and the way out
   (`backend=bibtex`, `natbib`, or the desktop app), not compiled into a PDF
   with missing citations.
+* **No SyncTeX output in SwiftLaTeX `v20022022`.** The pinned WebAssembly binary omits `\synctex`, so forward/inverse SyncTeX jump stays disabled in the browser until an upstream WASM rebuild includes it (native desktop `pdflatex -synctex=-1` produces `.synctex` files and supports interactive SyncTeX jumps).
 * **No shell escape**, so `minted` and `\write18` do not work. No `makeindex`,
   `makeglossaries` or `bibtex8`.
 * **A runaway document** is stopped after 120 s and the engine is replaced.

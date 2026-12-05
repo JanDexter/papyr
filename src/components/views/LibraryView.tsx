@@ -196,7 +196,7 @@ export function LibraryView() {
       <div style={{ width: 240, borderRight: 'var(--ghost-border)', overflowY: 'auto', padding: 12, background: 'var(--surface-container-low)', flexShrink: 0 }}>
         <button
           onClick={() => setActiveDocument(null)}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', padding: '4px 8px', borderRadius: 'var(--r-md)', border: 'var(--ghost-border)', background: 'transparent', cursor: 'pointer' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--on-surface-variant)', padding: '4px 8px', borderRadius: 'var(--r-md)', border: 'var(--ghost-border)', background: 'transparent', cursor: 'pointer' }}
         >
           <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_back</span>
           Back to Library
@@ -204,10 +204,10 @@ export function LibraryView() {
         {docs.map(d => (
           <div key={d.id} className={`doc-card ${activeDocument?.id === d.id ? 'active' : ''}`} style={{ marginBottom: 8, padding: 12 }} onClick={() => setActiveDocument(d as any)}>
             <div className="doc-card-type" style={{ marginBottom: 4 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 12, color: 'var(--primary)' }}>picture_as_pdf</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 12, color: 'var(--primary-fixed)' }}>picture_as_pdf</span>
               PDF
             </div>
-            <div style={{ fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--primary)', lineHeight: 1.3 }}>{d.title}</div>
+            <div style={{ fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--on-surface)', lineHeight: 1.3 }}>{d.title}</div>
           </div>
         ))}
       </div>
@@ -226,13 +226,13 @@ export function LibraryView() {
             </button>
           </div>
           <div className="pdf-toolbar-right">
-            <span style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', marginRight: 8 }}>
+            <span style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--on-surface-variant)', marginRight: 8 }}>
               {(activeDocument as any).title}
             </span>
             <button className="pdf-nav-btn" onClick={() => setPdfZoom(z => Math.max(50, z - 10))} title="Zoom out">
               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>zoom_out</span>
             </button>
-            <span style={{ fontFamily: 'var(--font-label)', fontSize: 11, color: 'var(--secondary)' }}>{pdfZoom}%</span>
+            <span style={{ fontFamily: 'var(--font-label)', fontSize: 11, color: 'var(--on-surface-variant)' }}>{pdfZoom}%</span>
             <button className="pdf-nav-btn" onClick={() => setPdfZoom(z => Math.min(200, z + 10))} title="Zoom in">
               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>zoom_in</span>
             </button>

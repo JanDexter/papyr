@@ -230,6 +230,7 @@ export class CompilationServiceImpl implements ICompilationService {
       this.setState('ready');
       this.resetIdleTimer();
       store.setEngineProgress(null);
+      store.setResolvingPackage(null);
 
       return {
         errors: result.errors,
@@ -239,6 +240,7 @@ export class CompilationServiceImpl implements ICompilationService {
       this.setState('ready');
       this.resetIdleTimer();
       store.setEngineProgress(null);
+      store.setResolvingPackage(null);
 
       const message = err instanceof Error ? err.message : String(err);
       return {
@@ -279,6 +281,7 @@ export class CompilationServiceImpl implements ICompilationService {
     this.lastProjectId = null;
 
     useAppStore.getState().setEngineState('unloaded');
+    useAppStore.getState().setResolvingPackage(null);
   }
 
   // -------------------------------------------------------------------------
@@ -490,6 +493,7 @@ export class CompilationServiceImpl implements ICompilationService {
     this.terminateWorker();
     this._state = 'unloaded';
     useAppStore.getState().setEngineState('unloaded');
+    useAppStore.getState().setResolvingPackage(null);
   }
 
   // -------------------------------------------------------------------------

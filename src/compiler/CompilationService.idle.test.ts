@@ -255,5 +255,45 @@ describe('CompilationService: Idle Timeout and Re-initialization', () => {
 
     // State should be unloaded from dispose, not from timeout
     expect(service.state).toBe('unloaded');
+    expect(mockStoreState.setResolvingPackage).toHaveBeenCalledWith(null);
+  });
+
+  it('compile() clears resolvingPackage indicator when compilation finishes or fails', async () => {
+    const { CompilationServiceImpl } = await import('./CompilationService');
+    const service = new CompilationServiceImpl();
+
+    const mockWorker = {
+      postMessage: vi.fn((msg: { type: string }) => {
+        if (msg.type === 'compile') {
+          const callArg = mockWorker.addEventListener.mock.calls.find(([t]) => t === 'message')?.[1];
+          callArg?.({ data: { type: 'package:resolving', filename: 'cmti10.pfb' } });
+          callArg?.({ data: { type: 'compile:done', result: { pdf: null, log: '', errors: [], auxFiles: new Map() } } });
+        }
+      }),
+      terminate: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      onerror: null,
+      onmessageerror: null,
+    };
+
+    (service as unknown as { worker: typeof mockWorker | null }).worker = mockWorker;
+    (service as unknown as { _state: string })._state = 'ready';
+
+    const request: CompileRequest = {
+      projectId: 'p-sync',
+      rootFile: 'main.tex',
+      files: new Map([['main.tex', '\\documentclass{article}\\begin{document}Hi\\end{document}']]),
+      dirtyBuffers: new Map(),
+      cleanBuild: false,
+    };
+
+    await service.compile(request);
+
+    expect(mockStoreState.setResolvingPackage).toHaveBeenCalledWith('cmti10.pfb');
+    expect(mockStoreState.setResolvingPackage).toHaveBeenLastCalledWith(null);
+    expect(mockStoreState.setEngineProgress).toHaveBeenLastCalledWith(null);
+
+    service.dispose();
   });
 });
