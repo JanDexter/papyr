@@ -166,7 +166,7 @@ export default function App() {
           <span className="material-symbols-outlined">{leftSidebarOpen ? 'keyboard_double_arrow_left' : 'keyboard_double_arrow_right'}</span>
         </button>
         <span className="topnav-logo">
-          <img src="/papyr_icon.svg" alt="" className="topnav-logo-icon" width={26} height={26} />
+          <img src="/papyr_icon.svg" alt="" className="topnav-logo-icon" width={28} height={28} />
           Papyr
         </span>
 

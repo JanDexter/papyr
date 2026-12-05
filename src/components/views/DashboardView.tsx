@@ -111,7 +111,7 @@ export function DashboardView({ onNavigate }: Props) {
 
         {/* AI Synthesis */}
         <section className="ai-synthesis-card">
-          <div className="ai-synthesis-dot" style={{ background: synthesis ? 'var(--tertiary)' : 'var(--outline)' }}>
+          <div className="ai-synthesis-dot" style={{ background: synthesis ? 'var(--tertiary-container)' : 'var(--surface-container-highest)' }}>
             <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
           </div>
           <h2 className="section-title" style={{ marginBottom: 16, color: 'var(--secondary)' }}>AI Synthesis: Emerging Patterns</h2>

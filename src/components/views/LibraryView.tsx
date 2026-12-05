@@ -84,7 +84,7 @@ export function LibraryView() {
 
           {docs.length === 0 ? (
             <div className="empty-state" style={{ paddingTop: 64 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 48, opacity: 0.25 }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 48, color: 'var(--secondary)' }}>
                 {documents.length > 0 ? 'search_off' : 'library_books'}
               </span>
               <div className="empty-state-title">
@@ -127,7 +127,7 @@ export function LibraryView() {
               {docs.map(doc => (
                 <div key={doc.id} className="doc-card" onClick={() => setActiveDocument(doc as any)}>
                   <div className="doc-card-type">
-                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--primary)' }}>picture_as_pdf</span>
+                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--accent)' }}>picture_as_pdf</span>
                     PDF Document
                   </div>
                   <h3 className="doc-card-title">{doc.title}</h3>

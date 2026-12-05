@@ -235,8 +235,8 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
             onClick={() => setRightTab(t as any)}
             style={{
               padding: '10px 14px', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-              color: rightTab === t ? 'var(--primary)' : 'var(--secondary)',
-              borderBottom: `2px solid ${rightTab === t ? 'var(--primary)' : 'transparent'}`,
+              color: rightTab === t ? '#ffffff' : 'var(--secondary)',
+              borderBottom: `2px solid ${rightTab === t ? 'var(--accent-strong)' : 'transparent'}`,
               marginBottom: '-1px', textTransform: 'capitalize', transition: 'color 0.12s',
               letterSpacing: '0.5px', textAlign: 'center',
             }}

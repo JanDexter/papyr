@@ -250,7 +250,7 @@ export function KnowledgeGraphView({ onNavigate }: Props) {
         color: 'var(--secondary)', fontFamily: 'var(--font-label)', textAlign: 'right',
       }}>
         {filteredDocs.length} document{filteredDocs.length === 1 ? '' : 's'} · {filteredNotes.length} note{filteredNotes.length === 1 ? '' : 's'}
-        <div style={{ opacity: 0.7, marginTop: 2 }}>{zoom}% · double-click a node to open</div>
+        <div style={{ color: 'var(--secondary)', marginTop: 2 }}>{zoom}% · double-click a node to open</div>
       </div>
     </div>
   );

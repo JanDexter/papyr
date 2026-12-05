@@ -470,5 +470,5 @@ const richTextTheme = EditorView.theme({
   '.cm-rt-mono': { fontFamily: 'var(--font-mono)', fontSize: '0.92em' },
   '.cm-rt-smallcaps': { fontVariant: 'small-caps' },
   '.cm-rt-comment': { opacity: '0.45', fontStyle: 'italic' },
-  '.cm-rt-bullet': { display: 'inline-block', width: '1.2em', color: 'var(--primary)' },
+  '.cm-rt-bullet': { display: 'inline-block', width: '1.2em', color: 'var(--accent)' },
 });

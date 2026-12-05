@@ -103,7 +103,7 @@ export function NotesView() {
         {/* Notes from highlights */}
         {notes.length > 0 && (
           <div style={{ marginTop: 40, borderTop: 'var(--ghost-border)', paddingTop: 24 }}>
-            <h3 style={{ fontFamily: 'var(--font-headline)', fontSize: 15, fontWeight: 700, color: 'var(--primary)', marginBottom: 16 }}>
+            <h3 style={{ fontFamily: 'var(--font-headline)', fontSize: 15, fontWeight: 700, color: 'var(--on-surface)', marginBottom: 16 }}>
               Captured Notes ({notes.length})
             </h3>
             {aiError && (
@@ -140,10 +140,10 @@ export function NotesView() {
                   </div>
                   {hasPlaceholderMetadata(doc) && (
                     <div style={{
-                      marginTop: 6, fontSize: 11, color: '#b58900',
+                      marginTop: 6, fontSize: 11, color: 'var(--warning)',
                       fontFamily: 'var(--font-label)', display: 'flex', alignItems: 'center', gap: 4,
                     }}>
-                      <span className="material-symbols-outlined" style={{ fontSize: 14, color: '#b58900' }}>info</span>
+                      <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--warning)' }}>info</span>
                       Tip: Run Parse on this document for better AI results
                     </div>
                   )}

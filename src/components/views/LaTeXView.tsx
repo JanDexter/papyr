@@ -647,7 +647,7 @@ export function LaTeXView() {
         EditorView.theme({
           '&': { height: '100%', fontSize: '13px', background: 'var(--surface-container-lowest)' },
           '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--font-mono)' },
-          '.cm-content': { padding: '16px 0', caretColor: 'var(--primary)' },
+          '.cm-content': { padding: '16px 0', caretColor: 'var(--accent)' },
           '.cm-line': { padding: '0 20px', lineHeight: '1.7' },
           '.cm-gutters': {
             background: 'var(--surface-container-low)',
@@ -661,7 +661,7 @@ export function LaTeXView() {
           '.cm-activeLine': { background: 'rgba(38,65,96,0.03)' },
           '.cm-selectionBackground': { background: 'rgba(38,65,96,0.12) !important' },
           '&.cm-focused .cm-selectionBackground': { background: 'rgba(38,65,96,0.15) !important' },
-          '.cm-cursor': { borderLeftColor: 'var(--primary)' },
+          '.cm-cursor': { borderLeftColor: 'var(--accent)' },
           '.cm-foldGutter': { width: '12px' },
         }),
       ],
@@ -920,14 +920,15 @@ export function LaTeXView() {
               <div
                 key={f}
                 style={{
-                  padding: '6px 16px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
-                  background: activeFile === f ? 'var(--primary-fixed)' : 'transparent',
-                  color: activeFile === f ? 'var(--primary)' : 'var(--on-surface-variant)',
+                  padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
+                  background: activeFile === f ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
+                  borderLeft: activeFile === f ? '2px solid var(--accent-strong)' : '2px solid transparent',
+                  color: activeFile === f ? '#ffffff' : 'var(--on-surface-variant)',
                   fontFamily: 'var(--font-label)', fontSize: 12, fontWeight: activeFile === f ? 600 : 400,
                 }}
                 onClick={() => switchFile(f)}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 14, color: activeFile === f ? 'var(--primary)' : 'var(--secondary)' }}>
+                <span className="material-symbols-outlined" style={{ fontSize: 14, color: activeFile === f ? 'var(--accent)' : 'var(--secondary)' }}>
                   {f.endsWith('.tex') ? 'description' : f.endsWith('.bib') ? 'library_books' : 'folder'}
                 </span>
                 {f}
@@ -1014,7 +1015,7 @@ export function LaTeXView() {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
                   borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-                  color: secureSnapshot?.status === 'connected' ? 'var(--tertiary-fixed)' : secureSnapshot?.status === 'connecting' ? 'var(--on-surface-variant)' : 'var(--error-container, #ffdad6)',
+                  color: secureSnapshot?.status === 'connected' ? 'var(--tertiary-fixed)' : secureSnapshot?.status === 'connecting' ? 'var(--on-surface-variant)' : 'var(--on-error-container, #fecaca)',
                   background: 'var(--surface-container-low)',
                 }}
               >
@@ -1071,7 +1072,7 @@ export function LaTeXView() {
               className="btn-compile"
               disabled={recompileDisabled}
               onClick={handleRecompile}
-              style={{ fontSize: 12, padding: '6px 16px', opacity: recompileDisabled ? 0.6 : 1 }}
+              style={{ fontSize: 12, padding: '5px 12px', opacity: recompileDisabled ? 0.6 : 1 }}
             >
               <span
                 className="material-symbols-outlined"
@@ -1087,11 +1088,11 @@ export function LaTeXView() {
               onClick={handleCleanCompile}
               title="Discard cached auxiliary files and recompile from scratch"
               style={{
-                fontSize: 12, padding: '6px 12px',
+                fontSize: 12, padding: '5px 10px',
                 opacity: cleanDisabled ? 0.5 : 1,
-                display: 'flex', alignItems: 'center', gap: 4,
+                display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
                 border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
-                fontFamily: 'var(--font-label)', color: 'var(--secondary)',
+                fontFamily: 'var(--font-label)', color: 'var(--on-surface-variant)',
                 cursor: cleanDisabled ? 'not-allowed' : 'pointer',
                 background: 'transparent',
               }}
@@ -1104,9 +1105,9 @@ export function LaTeXView() {
             <button
               onClick={() => setShowLogs(!showLogs)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px',
+                display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', whiteSpace: 'nowrap',
                 border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
-                fontFamily: 'var(--font-label)', fontSize: 12, color: showLogs ? 'var(--primary)' : 'var(--secondary)',
+                fontFamily: 'var(--font-label)', fontSize: 12, color: showLogs ? 'var(--on-primary-fixed)' : 'var(--on-surface-variant)',
                 cursor: 'pointer', background: showLogs ? 'var(--primary-fixed)' : 'transparent',
               }}
             >
@@ -1195,7 +1196,7 @@ export function LaTeXView() {
               onClick={handleFitToWidth}
               title="Fit to width"
               aria-pressed={zoomMode === 'fit'}
-              style={{ padding: '3px 6px', marginLeft: 4, border: 'var(--ghost-border)', borderRadius: 'var(--r-sm)', cursor: 'pointer', background: zoomMode === 'fit' ? 'var(--primary-fixed)' : 'transparent', color: zoomMode === 'fit' ? 'var(--primary)' : 'var(--secondary)', display: 'flex', alignItems: 'center' }}
+              style={{ padding: '3px 6px', marginLeft: 4, border: 'var(--ghost-border)', borderRadius: 'var(--r-sm)', cursor: 'pointer', background: zoomMode === 'fit' ? 'var(--primary-fixed)' : 'transparent', color: zoomMode === 'fit' ? 'var(--on-primary-fixed)' : 'var(--secondary)', display: 'flex', alignItems: 'center' }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>fit_screen</span>
             </button>

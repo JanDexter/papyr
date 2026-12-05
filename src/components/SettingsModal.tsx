@@ -96,8 +96,8 @@ export function SettingsModal() {
               </div>
               <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--secondary)', marginTop: 8, lineHeight: 1.6 }}>
                 Compatible with{' '}
-                <a href="https://ollama.ai" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>Ollama</a>,{' '}
-                <a href="https://lmstudio.ai" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>LM Studio</a>, and
+                <a href="https://ollama.ai" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>Ollama</a>,{' '}
+                <a href="https://lmstudio.ai" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>LM Studio</a>, and
                 llama.cpp's <code>llama-server</code>, through their OpenAI-compatible API
                 (<code>/v1/chat/completions</code>). Ollama needs the model name; llama.cpp ignores it.
                 Recommended models: Qwen2, Gemma3, Mistral.
@@ -282,7 +282,7 @@ export function SettingsModal() {
               href="https://github.com/JanDexter/papyr#local-ai"
               target="_blank"
               rel="noreferrer"
-              style={{ color: 'var(--primary)', fontFamily: 'var(--font-label)', fontSize: 13, fontWeight: 600 }}
+              style={{ color: 'var(--accent)', fontFamily: 'var(--font-label)', fontSize: 13, fontWeight: 600 }}
             >
               📖 How to set up Local AI (Ollama / LM Studio / llama.cpp) →
             </a>

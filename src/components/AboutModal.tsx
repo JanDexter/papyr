@@ -68,9 +68,9 @@ export function AboutModal({ open, onClose }: Props) {
         >
           {selfHosted && !isTauri ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
-              <a href="/source/README.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Source code</a>
-              <a href="/LICENSE.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>License: AGPL-3.0</a>
-              <a href="/THIRD_PARTY_LICENSES.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Third-party licenses</a>
+              <a href="/source/README.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>Source code</a>
+              <a href="/LICENSE.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>License: AGPL-3.0</a>
+              <a href="/THIRD_PARTY_LICENSES.txt" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>Third-party licenses</a>
             </div>
           ) : (
             <span>Papyr is free software, licensed under the GNU AGPL-3.0.</span>
@@ -90,12 +90,12 @@ export function AboutModal({ open, onClose }: Props) {
               rel="noreferrer"
               style={{
                 fontFamily: 'var(--font-headline)', fontSize: 15, fontWeight: 700,
-                color: 'var(--primary)', textDecoration: 'none',
+                color: 'var(--accent)', textDecoration: 'none',
                 display: 'flex', alignItems: 'center', gap: 5,
                 transition: 'color 0.12s',
               }}
               onMouseEnter={e => (e.currentTarget.style.color = 'var(--tertiary)')}
-              onMouseLeave={e => (e.currentTarget.style.color = 'var(--primary)')}
+              onMouseLeave={e => (e.currentTarget.style.color = 'var(--accent)')}
             >
               Jan Dexter
               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>open_in_new</span>

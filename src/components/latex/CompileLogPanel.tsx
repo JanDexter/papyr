@@ -103,7 +103,7 @@ export function CompileLogPanel({ errors, rawLog, getView, onClose }: CompileLog
               letterSpacing: '0.3px',
               textTransform: 'uppercase',
               cursor: 'pointer',
-              color: activeTab === 'structured' ? 'var(--primary)' : 'var(--secondary)',
+              color: activeTab === 'structured' ? 'var(--accent)' : 'var(--secondary)',
               background: activeTab === 'structured' ? 'var(--primary-fixed)' : 'transparent',
             }}
           >
@@ -121,7 +121,7 @@ export function CompileLogPanel({ errors, rawLog, getView, onClose }: CompileLog
               letterSpacing: '0.3px',
               textTransform: 'uppercase',
               cursor: 'pointer',
-              color: activeTab === 'raw' ? 'var(--primary)' : 'var(--secondary)',
+              color: activeTab === 'raw' ? 'var(--accent)' : 'var(--secondary)',
               background: activeTab === 'raw' ? 'var(--primary-fixed)' : 'transparent',
             }}
           >
