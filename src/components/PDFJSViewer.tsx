@@ -132,6 +132,8 @@ export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages,
   useEffect(() => {
     if (status !== 'ready' || !pdfDocRef.current) return;
     let cancelled = false;
+    let textLayer: pdfjsLib.TextLayer | undefined;
+    if (textLayerRef.current) delete textLayerRef.current.dataset.renderedPage;
     setPageRendering(true);
 
     (async () => {
@@ -183,13 +185,16 @@ export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages,
         textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
         textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
 
-        const textLayer = new pdfjsLib.TextLayer({
+        textLayer = new pdfjsLib.TextLayer({
           textContentSource: pdfPage.streamTextContent(),
           container: textLayerDiv,
           viewport,
         });
         await textLayer.render();
-        if (!cancelled) onPageRendered?.(page);
+        if (!cancelled) {
+          textLayerDiv.dataset.renderedPage = String(page);
+          onPageRendered?.(page);
+        }
       } catch (e) {
         // Rendering tasks throw a RenderingCancelledException when
         // superseded by a newer page/zoom request — expected, not a
@@ -207,6 +212,7 @@ export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages,
     return () => {
       cancelled = true;
       renderTaskRef.current?.cancel();
+      textLayer?.cancel();
     };
   }, [status, page, renderZoom, maxPageWidth, onPageRendered]);
 
@@ -220,6 +226,13 @@ export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages,
       return false;
     }
     const range = sel.getRangeAt(0);
+    const textLayerDiv = textLayerRef.current;
+    if (textLayerDiv?.dataset.renderedPage !== String(page)
+      || !textLayerDiv.contains(range.startContainer)
+      || !textLayerDiv.contains(range.endContainer)) {
+      onSelection(null);
+      return false;
+    }
     const rect = range.getBoundingClientRect();
     const canvasEl = canvasRef.current;
     if (!canvasEl) return false;
@@ -230,15 +243,12 @@ export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages,
     // Capture surrounding text context (30 chars before and after selection)
     let quotePrefix = '';
     let quoteSuffix = '';
-    const textLayerDiv = textLayerRef.current;
-    if (textLayerDiv) {
-      const fullText = textLayerDiv.textContent || '';
-      const selectedText = sel.toString().trim();
-      const idx = fullText.indexOf(selectedText);
-      if (idx >= 0) {
-        quotePrefix = fullText.slice(Math.max(0, idx - 30), idx);
-        quoteSuffix = fullText.slice(idx + selectedText.length, idx + selectedText.length + 30);
-      }
+    const fullText = textLayerDiv.textContent || '';
+    const selectedText = sel.toString().trim();
+    const idx = fullText.indexOf(selectedText);
+    if (idx >= 0) {
+      quotePrefix = fullText.slice(Math.max(0, idx - 30), idx);
+      quoteSuffix = fullText.slice(idx + selectedText.length, idx + selectedText.length + 30);
     }
 
     onSelection({

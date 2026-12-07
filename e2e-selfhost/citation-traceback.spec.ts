@@ -6,8 +6,9 @@ const pdf = path.resolve('test-fixtures/latex-preview/letter-two-pages.pdf');
 const editor = (page: Page) => page.locator('.cm-content');
 const nav = (page: Page, name: string) => page.locator('.sidebar-nav button').filter({ hasText: name }).click();
 
-async function selectPassage(page: Page): Promise<string> {
-  const span = page.locator('.pdf-viewer-area .textLayer span').filter({ hasText: /\w{4}/ }).first();
+async function selectPassage(page: Page, pageNumber: number): Promise<string> {
+  const span = page.locator(`.pdf-viewer-area .textLayer[data-rendered-page="${pageNumber}"] span`)
+    .filter({ hasText: /\w{4}/ }).first();
   await expect(span).toBeAttached();
   const text = await span.evaluate(node => {
     node.scrollIntoView({ block: 'center' });
@@ -31,11 +32,10 @@ async function collectCitations(page: Page) {
   await (await chooser).setFiles(pdf);
   await page.locator('.doc-card-title button').click();
   await expect(page.locator('.pdf-page-nav')).toHaveText('1 / 2');
-  const first = await selectPassage(page);
+  const first = await selectPassage(page, 1);
   await page.locator('.pdf-nav-btn').nth(1).click();
   await expect(page.locator('.pdf-page-nav')).toHaveText('2 / 2');
-  await expect(page.locator('.pdfjs-loading-overlay')).toHaveCount(0);
-  const second = await selectPassage(page);
+  const second = await selectPassage(page, 2);
 
   await nav(page, 'LaTeX Editor');
   const cards = page.locator('.cit-card');
