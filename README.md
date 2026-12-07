@@ -18,7 +18,11 @@
   <a href="https://papyr.jandexter.me"><strong>papyr.jandexter.me</strong></a> · <a href="#download-papyr">Download</a> · <a href="#quick-setup--how-to-guide">Setup Guide</a> · <a href="#self-hosting">Self-Hosting</a>
 </p>
 
+<p align="center">
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I5D22BZXBY)
+
+</p>
 
 ---
 
