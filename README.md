@@ -30,7 +30,7 @@
 
 ## Download Papyr
 
-Try Papyr 0.2.1 Beta 1 with the installers below. [Stable release](https://github.com/JanDexter/papyr/releases/latest) · [Setup guide](https://papyr.jandexter.me)
+Try Papyr 0.2.1 Beta 1 with the installers below. [Setup guide](https://papyr.jandexter.me)
 
 | Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
 |---|---|---|
