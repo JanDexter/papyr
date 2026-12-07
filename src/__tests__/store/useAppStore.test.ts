@@ -185,6 +185,45 @@ describe('useAppStore', () => {
     });
   });
 
+  describe('createCitationFromSelection', () => {
+    const selection = {
+      page: 2, text: 'The measured result', x: 0.15, y: 0.3, w: 0.4, h: 0.025,
+      quotePrefix: 'Section 2', quoteSuffix: 'The next line',
+    };
+
+    it('saves an exact source and reuses its citation after a small geometry change', async () => {
+      __setMockResponse('save_citation_with_highlight', undefined);
+      useAppStore.setState({ citations: [{ ...sampleCitation, highlightId: '' }] });
+      const create = useAppStore.getState().createCitationFromSelection;
+      const citation = await create(sampleDoc, selection);
+      const [highlight] = useAppStore.getState().highlights;
+      expect(highlight).toMatchObject({ ...selection, docId: sampleDoc.id });
+      expect(citation).toMatchObject({ docId: sampleDoc.id, highlightId: highlight.id });
+      expect(invoke).toHaveBeenCalledWith('save_citation_with_highlight', { citation, highlight });
+
+      const repeated = await create(sampleDoc, { ...selection, x: selection.x + 0.00015 });
+      expect(repeated).toBe(citation);
+      expect(useAppStore.getState().citations).toHaveLength(2);
+      expect(invoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives different pages, passages and documents distinct TeX-safe keys', async () => {
+      __setMockResponse('save_citation_with_highlight', undefined);
+      const create = useAppStore.getState().createCitationFromSelection;
+      const doc = { ...sampleDoc, author: 'Álvarez & Co', title: 'Paper #1 {notes}_rev' };
+      const first = await create(doc, selection);
+      const otherPage = await create(doc, { ...selection, page: 3 });
+      const otherPassage = await create(doc, { ...selection, y: 0.6 });
+      const otherDocument = await create({ ...doc, id: 'different-pdf' }, selection);
+      const keys = [first, otherPage, otherPassage, otherDocument].map(c => c.bibtexKey);
+      expect(new Set(keys).size).toBe(4);
+      expect(keys[0]).toMatch(/^alvarez2024p2-[0-9a-f]{12}$/);
+      expect(keys[1]).toMatch(/^alvarez2024p3-[0-9a-f]{12}$/);
+      expect(first.rawBibtex).toContain('Paper \\#1 \\{notes\\}\\_rev');
+      expect(first.rawBibtex).toContain('Álvarez \\& Co');
+    });
+  });
+
   describe('deleteCitation', () => {
     it('should call delete_citation and remove citation from state', async () => {
       useAppStore.setState({ citations: [sampleCitation] });

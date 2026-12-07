@@ -116,6 +116,7 @@ export const tauriApi: PapyrApi = {
     format: payload.format,
     rawBibtex: payload.rawBibtex,
   }),
+  saveCitationWithHighlight: (citation, highlight) => invoke('save_citation_with_highlight', { citation, highlight }),
   deleteCitation: (id) => invoke('delete_citation', { id }),
   exportBibtex: () => invoke<string>('export_bibtex'),
 

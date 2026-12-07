@@ -166,6 +166,8 @@ Papyr uses the standard OpenAI-compatible chat endpoint (`/v1/chat/completions`)
 
 1. Open **Library → Upload Document** (or drop PDFs into the sidebar) to store PDFs locally (`OPFS` + `IndexedDB` in browser, SQLite on desktop).
 2. Open any PDF, highlight text spans to create **Highlights**, **Notes** (`AI Expand` supported), or **BibTeX Citations** (exportable or insertable directly into LaTeX), and explore connections in **Knowledge Graph**.
+   **Trace a citation back to its source.** Choose **Cite** on a selected passage, add the exported BibTeX entry to your project’s bibliography, and compile. In the preview, click the in-text citation or the first line of its bibliography entry to open the original PDF at the saved passage. Older projects can use **Enable citation links** in the preview to add `hyperref` and recompile. The source PDF must be in your local library.
+   Click a cited highlight in the source PDF to jump to the citation command in your draft. If several locations use the passage, Papyr lets you choose the project, file, and line.
 3. Use **Settings → Export Workspace** at any time to download a complete local backup (`.json` on web, `.zip` on desktop).
 
 ---

@@ -1,5 +1,6 @@
+use crate::commands::highlights::insert_highlight;
 use crate::db::DbState;
-use crate::models::Citation;
+use crate::models::{Citation, Highlight};
 use chrono::Utc;
 use tauri::State;
 use uuid::Uuid;
@@ -67,6 +68,40 @@ pub(crate) fn build_bibtex_export(conn: &rusqlite::Connection) -> Result<String,
     Ok(bibs.join("\n\n"))
 }
 
+fn save_citation_source(
+    conn: &mut rusqlite::Connection,
+    citation: &Citation,
+    highlight: &Highlight,
+) -> Result<(), String> {
+    if citation.doc_id != highlight.doc_id || citation.highlight_id != highlight.id {
+        return Err("Citation and highlight must refer to the same source".into());
+    }
+
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let key_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM citations WHERE bibtex_key = ?1 COLLATE NOCASE)",
+            [&citation.bibtex_key],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if key_exists {
+        return Err("Citation key is already in use".into());
+    }
+
+    insert_highlight(
+        &tx, &highlight.id, &highlight.doc_id, &highlight.text, highlight.page,
+        highlight.x, highlight.y, highlight.w, highlight.h, &highlight.color,
+        &highlight.quote_prefix, &highlight.quote_suffix, &highlight.created_at,
+    )?;
+    insert_citation(
+        &tx, &citation.id, &citation.doc_id, &citation.highlight_id,
+        &citation.bibtex_key, &citation.author, &citation.title, citation.year,
+        &citation.format, &citation.raw_bibtex, &citation.created_at,
+    )?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 // ── Tauri command wrappers ───────────────────────────────────────────────
 
 #[allow(clippy::too_many_arguments)]
@@ -103,6 +138,16 @@ pub fn create_citation(
 }
 
 #[tauri::command]
+pub fn save_citation_with_highlight(
+    citation: Citation,
+    highlight: Highlight,
+    state: State<DbState>,
+) -> Result<(), String> {
+    let mut conn = state.0.lock().map_err(|e| e.to_string())?;
+    save_citation_source(&mut conn, &citation, &highlight)
+}
+
+#[tauri::command]
 pub fn list_citations(state: State<DbState>) -> Result<Vec<Citation>, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     query_citations(&conn)
@@ -136,6 +181,44 @@ mod tests {
             "INSERT INTO documents (id, title, author, year, file_path, indexed_at, content_hash) VALUES ('doc1', 'Test Paper', 'Author', 2024, '/tmp/test.pdf', '2024-01-01', '')",
             [],
         ).unwrap();
+    }
+
+    #[test]
+    fn citation_source_is_committed_with_its_highlight_and_rolls_back_on_failure() {
+        let mut conn = test_db();
+        seed_document(&conn);
+        let mut highlight = Highlight {
+            id: "h1".into(), doc_id: "doc1".into(), text: "A linked passage".into(),
+            page: 3, x: 0.1, y: 0.2, w: 0.3, h: 0.02, color: "yellow".into(),
+            quote_prefix: "before".into(), quote_suffix: "after".into(),
+            created_at: "2026-12-07T00:00:00Z".into(),
+        };
+        let mut citation = Citation {
+            id: "c1".into(), doc_id: "doc1".into(), highlight_id: "h1".into(),
+            bibtex_key: "author2026p3-abcd".into(), author: "Author".into(),
+            title: "Test Paper".into(), year: 2026, format: "bibtex".into(),
+            raw_bibtex: "@article{author2026p3-abcd}".into(),
+            created_at: highlight.created_at.clone(),
+        };
+        save_citation_source(&mut conn, &citation, &highlight).unwrap();
+        assert_eq!(query_citations(&conn).unwrap()[0].highlight_id, "h1");
+        let saved = crate::commands::highlights::query_highlights(&conn, Some("doc1")).unwrap();
+        assert_eq!(saved[0].page, 3);
+        assert_eq!(saved[0].text, "A linked passage");
+
+        highlight.id = "h2".into();
+        citation.highlight_id = "h2".into();
+        citation.bibtex_key = "AUTHOR2026P3-ABCD".into();
+        assert_eq!(
+            save_citation_source(&mut conn, &citation, &highlight).unwrap_err(),
+            "Citation key is already in use",
+        );
+
+        // The ID conflict occurs after the second highlight INSERT.
+        citation.bibtex_key = "author2026p3-distinct".into();
+        assert!(save_citation_source(&mut conn, &citation, &highlight).is_err());
+        assert_eq!(query_citations(&conn).unwrap().len(), 1);
+        assert_eq!(crate::commands::highlights::query_highlights(&conn, None).unwrap().len(), 1);
     }
 
     #[test]

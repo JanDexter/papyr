@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startNodeEngine, type NodeEngine } from '../../scripts/texlive/node-engine.mjs';
 import { compileWithEngine, type EngineChannel } from './texEngine';
 import { parseLog } from '../core';
+import { enableCitationLinks } from '../editor/citationLinks';
 import type { CompileRequest } from './types';
 
 const root = path.resolve(__dirname, '..', '..');
@@ -109,6 +110,46 @@ describe.skipIf(!treeDir)('real pdfTeX engine', () => {
     const err = result.errors.find((e) => e.type === 'error');
     expect(err?.message).toMatch(/Undefined control sequence/);
     expect(err?.line).toBe(3);
+  }, 120_000);
+
+  it.each([
+    {
+      description: 'a legacy article',
+      preamble: '',
+      bibliographyStyle: 'plain',
+    },
+    {
+      description: 'a natbib article',
+      preamble: String.raw`\usepackage[numbers]{natbib}`,
+      bibliographyStyle: 'plainnat',
+    },
+    {
+      description: 'an article loading hyperref in a separate preamble',
+      preamble: String.raw`\input{preamble}`,
+      bibliographyStyle: 'plain',
+    },
+  ])('enables a BibTeX citation and its destination in $description', async ({ preamble, bibliographyStyle }) => {
+    const source = ARTICLE.replace(String.raw`\usepackage[colorlinks]{hyperref}`, preamble)
+      .replace(String.raw`\bibliographystyle{plain}`, `\\bibliographystyle{${bibliographyStyle}}`);
+    const linked = enableCitationLinks(source)!;
+    const result = await compileWithEngine(channel, request({
+      'main.tex': linked,
+      'refs.bib': BIB,
+      'preamble.tex': String.raw`\usepackage[colorlinks]{hyperref}`,
+    }), opts);
+    expect(result.errors.filter((error) => error.type === 'error')).toEqual([]);
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const task = pdfjs.getDocument({ data: result.pdf!.slice() });
+    try {
+      const doc = await task.promise;
+      const page = await doc.getPage(1);
+      expect(await page.getAnnotations()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ subtype: 'Link', dest: 'cite.knuth84' }),
+      ]));
+      expect(await doc.getDestination('cite.knuth84')).toBeTruthy();
+    } finally {
+      await task.destroy();
+    }
   }, 120_000);
 
   it('says so when a package is not in the tree', async () => {

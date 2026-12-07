@@ -44,6 +44,7 @@ export interface PapyrApi {
   // Citations
   listCitations(): Promise<Citation[]>;
   createCitation(payload: Omit<Citation, 'id' | 'createdAt'>): Promise<Citation>;
+  saveCitationWithHighlight(citation: Citation, highlight: Highlight): Promise<void>;
   deleteCitation(id: string): Promise<void>;
   exportBibtex(): Promise<string>;
 

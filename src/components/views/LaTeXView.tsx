@@ -17,6 +17,7 @@ import { texRoomId } from '../../collab/workspaceApi';
 import { authToken, canWrite } from '../../api/projects';
 import { fileBackend, DEFAULT_FILES } from '../../editor/projectFiles';
 import { editSource } from '../../editor/commands';
+import { enableCitationLinks } from '../../editor/citationLinks';
 import { richTextMode } from '../../editor/visual/richText';
 import 'katex/dist/katex.min.css';
 import { EditorToolbar } from '../latex/EditorToolbar';
@@ -34,6 +35,10 @@ import { useSecureSession } from '../../p2p/useSecureSession';
 import { selfHosted } from '../../p2p/config';
 import { ProjectSwitcher } from '../latex/ProjectSwitcher';
 import { CompiledPDFViewer, type CompiledPDFViewerHandle } from '../CompiledPDFViewer';
+import { CitationSourceDialog } from '../latex/CitationSourceDialog';
+import { CitationDraftPicker } from '../latex/CitationDraftPicker';
+import { citationUses, findCitationDrafts, type CitationDraftLocation } from '../latex/citationDrafts';
+import { readCitationReferences, resolveCitationSources, type CitationSource } from '../latex/citationSources';
 import {
   EditorView, keymap, lineNumbers, highlightActiveLineGutter,
   drawSelection, dropCursor, rectangularSelection, highlightActiveLine,
@@ -101,7 +106,10 @@ function latexAC(ctx: any) {
   return { from: word.from, options: [...LATEX_COMPLETIONS, ...citCompletions] };
 }
 
-export function LaTeXView() {
+export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
+  citationDraftTarget?: CitationDraftLocation | null;
+  onCitationDraftHandled?: () => void;
+}) {
   const {
     editorContent, setEditorContent,
     isCompiling, compileErrors,
@@ -112,7 +120,8 @@ export function LaTeXView() {
     collabWorkspaceId, collabToken, collabServerUrl, collabDisplayName,
     collabStatus, setCollabStatus,
     compiledPdfPath,
-    compiledPdfBlobUrl, compiledPdfProjectId,
+    compiledPdfBlobUrl, compiledPdfProjectId, compiledCitationReferences,
+    citations, documents, highlights,
     engineState, engineError, engineProgress, useNativePdflatex,
     centerMode, setCenterMode,
     editorWidth, setEditorWidth,
@@ -167,6 +176,7 @@ export function LaTeXView() {
     [activeSharedProjectId, activeTexProject?.id],
   );
   const filesRef = useRef(files);
+  const [initialFileBackend, setInitialFileBackend] = React.useState<typeof files>(null);
   useEffect(() => { filesRef.current = files; }, [files]);
 
   // The desktop build produces a real PDF file path; the browser WASM compile
@@ -175,6 +185,27 @@ export function LaTeXView() {
   // so it only counts when that is the project on screen: otherwise the
   // button opened another document's PDF (#83).
   const pdfIsForActiveProject = !!activeTexProject && compiledPdfProjectId === activeTexProject.id;
+  const citationSources = React.useMemo(() => pdfIsForActiveProject && compiledCitationReferences
+    ? resolveCitationSources(compiledCitationReferences, citations, documents, highlights)
+    : new Map<string, CitationSource>(), [pdfIsForActiveProject, compiledCitationReferences, citations, documents, highlights]);
+  const citationLabels = React.useMemo(() => new Map<string, string>(Array.from(citationSources, ([key, source]) => [
+    key, source.highlight ? `${source.document.title}, page ${source.highlight.page}` : source.document.title,
+  ])), [citationSources]);
+  const [openCitation, setOpenCitation] = React.useState<{ key: string; pdfUrl: string | null } | null>(null);
+  const [findingCitationDraft, setFindingCitationDraft] = React.useState(false);
+  const [draftJump, setDraftJump] = React.useState(citationDraftTarget ?? null);
+  const [draftJumpFailed, setDraftJumpFailed] = React.useState(false);
+  const [citationLinkCheck, setCitationLinkCheck] = React.useState<{ pdfUrl: string; available: boolean } | null>(null);
+  const [citationLinkErrorUrl, setCitationLinkErrorUrl] = React.useState<string | null>(null);
+  const activeCitationSource = openCitation && openCitation.pdfUrl === compiledPdfBlobUrl
+    ? citationSources.get(openCitation.key) : undefined;
+  const handleOpenCitation = useCallback((key: string) => {
+    setOpenCitation({ key, pdfUrl: compiledPdfBlobUrl });
+  }, [compiledPdfBlobUrl]);
+  const handleCitationLinksAvailable = useCallback((available: boolean) => {
+    if (!compiledPdfBlobUrl) return;
+    setCitationLinkCheck({ pdfUrl: compiledPdfBlobUrl, available });
+  }, [compiledPdfBlobUrl]);
   const canOpenPdf = pdfIsForActiveProject
     && ((!!compiledPdfPath && isTauri) || !!compiledPdfBlobUrl);
 
@@ -202,7 +233,7 @@ export function LaTeXView() {
   }, []);
 
   const [projectFileList, setProjectFileList] = React.useState<string[]>(['main.tex', 'references.bib']);
-  const [activeFile, setActiveFile] = React.useState('main.tex');
+  const [activeFile, setActiveFile] = React.useState(citationDraftTarget?.file ?? 'main.tex');
   const [fileTreeOpen, setFileTreeOpen] = React.useState(() => window.innerWidth > 1100);
   useEffect(() => {
     const compact = window.matchMedia?.('(max-width: 1100px)');
@@ -250,7 +281,7 @@ export function LaTeXView() {
   const editorRef    = useRef<HTMLDivElement>(null);
   const viewRef      = useRef<EditorView | null>(null);
   const activeTexProjectRef = useRef(activeTexProject);
-  const activeFileRef = useRef('main.tex');
+  const activeFileRef = useRef(activeFile);
   const collabCompartmentRef = useRef(new Compartment());
   const visualCompartmentRef = useRef(new Compartment());
   const readOnlyCompartmentRef = useRef(new Compartment());
@@ -318,12 +349,14 @@ export function LaTeXView() {
   useEffect(() => {
     if (!files) return;
     let cancelled = false;
+    const initialFile = citationDraftTarget?.projectId === activeTexProject?.id && citationDraftTarget
+      ? citationDraftTarget.file : 'main.tex';
     files.list()
       .then(list => {
         if (!cancelled) setProjectFileList(list.length > 0 ? list : DEFAULT_FILES);
       })
       .catch(() => {});
-    files.read('main.tex')
+    files.read(initialFile)
       .then(content => {
         if (cancelled) return;
         // Collab binding owns the doc's content once active for this file
@@ -333,9 +366,10 @@ export function LaTeXView() {
           const len = viewRef.current.state.doc.length;
           viewRef.current.dispatch({ changes: { from: 0, to: len, insert: content } });
         }
+        setInitialFileBackend(files);
       })
       .catch(() => {});
-    setActiveFile('main.tex');
+    setActiveFile(initialFile);
     return () => { cancelled = true; };
   }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -478,6 +512,44 @@ export function LaTeXView() {
     setActiveFile(newFile);
   };
 
+  const jumpToCitation = async (target: CitationDraftLocation) => {
+    setFindingCitationDraft(false);
+    setOpenCitation(null);
+    setDraftJumpFailed(false);
+    if (centerMode === 'pdf') setCenterMode('split');
+    setEditorMode('code');
+    await switchFile(target.file);
+    setDraftJump(target);
+  };
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!draftJump || !activeTexProject || draftJump.projectId !== activeTexProject.id
+      || !view || initialFileBackend !== files || draftJump.file !== activeFile
+      || centerMode === 'pdf' || editorMode !== 'code') return;
+    const candidates = citationUses(view.state.doc.toString(), new Set([draftJump.key]), activeTexProject, activeFile);
+    const exact = candidates.find(value => value.from === draftJump.from && value.excerpt === draftJump.excerpt);
+    const match = exact ?? (candidates.length === 1 ? candidates[0] : null);
+    if (!match) return;
+    view.dispatch({
+      selection: { anchor: match.from, head: match.to },
+      effects: EditorView.scrollIntoView(match.from, { y: 'center' }),
+    });
+    view.focus();
+    setDraftJump(null);
+    onCitationDraftHandled?.();
+  }, [draftJump, activeTexProject, activeFile, files, initialFileBackend, editorContent, centerMode, editorMode, onCitationDraftHandled]);
+
+  useEffect(() => {
+    if (!draftJump) return;
+    const timeout = window.setTimeout(() => {
+      setDraftJump(null);
+      setDraftJumpFailed(true);
+      onCitationDraftHandled?.();
+    }, 3500);
+    return () => window.clearTimeout(timeout);
+  }, [draftJump, onCitationDraftHandled]);
+
   // Real compilation, through whichever backend the API layer selects.
   // `clean` first discards what the previous compile left behind.
   const runCompile = useCallback(async (clean: boolean) => {
@@ -497,7 +569,9 @@ export function LaTeXView() {
     store.setCompileErrors([]);
 
     const content = viewRef.current?.state.doc.toString() ?? '';
-    await filesRef.current?.save(activeFileRef.current, content).catch(() => {});
+    const backend = filesRef.current;
+    await backend?.save(activeFileRef.current, content).catch(() => {});
+    const references = await readCitationReferences(backend, store.citations);
 
     let errors: CompileError[];
     try {
@@ -537,6 +611,18 @@ export function LaTeXView() {
               message: `Compiled, but the PDF could not be loaded into the preview: ${reason}`,
               type: 'error',
             }, ...errors];
+          }
+        }
+        const compiled = useAppStore.getState();
+        if (compiled.compiledPdfProjectId === project.id && compiled.compiledPdfBlobUrl
+          && compiled.compiledPdfBlobUrl !== store.compiledPdfBlobUrl && references.size > 0) {
+          // A concurrent bibliography edit must not make a previous PDF point at a new source.
+          const currentReferences = await readCitationReferences(backend, store.citations);
+          for (const [key, id] of references) {
+            if (currentReferences.get(key) !== id) references.delete(key);
+          }
+          if (useAppStore.getState().compiledPdfBlobUrl === compiled.compiledPdfBlobUrl) {
+            useAppStore.setState({ compiledCitationReferences: references });
           }
         }
       }
@@ -704,6 +790,26 @@ export function LaTeXView() {
   // signed, and peers drop what is not signed (#92). Locking the editor says
   // so plainly instead of letting edits pile up that no one will receive.
   const readOnly = (sharedProjectRole !== null && !canWrite(sharedProjectRole)) || secureViewOnly;
+  const rootFile = activeTexProject?.rootFile ?? 'main.tex';
+  const showCitationLinkHelp = citationLabels.size > 0 && citationLinkCheck?.pdfUrl === compiledPdfBlobUrl
+    && !citationLinkCheck.available && !isCompiling;
+  const citationLinkError = compiledPdfBlobUrl !== null && citationLinkErrorUrl === compiledPdfBlobUrl;
+  const handleEnableCitationLinks = () => {
+    if (readOnly || isCompiling) return;
+    if (activeFile !== rootFile) {
+      void switchFile(rootFile);
+      return;
+    }
+    const view = viewRef.current;
+    const updated = view && enableCitationLinks(view.state.doc.toString());
+    if (!view || updated === null) {
+      setCitationLinkErrorUrl(compiledPdfBlobUrl);
+      return;
+    }
+    setCitationLinkErrorUrl(null);
+    editSource(view, () => updated);
+    void runCompile(false);
+  };
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -1319,6 +1425,18 @@ export function LaTeXView() {
             ref={previewPaneRef}
             style={{ display: centerMode === 'editor' ? 'none' : 'flex', position: 'relative' }}
           >
+            {showCitationLinkHelp && (
+              <div className="citation-link-help">
+                <p>{citationLinkError
+                  ? 'Enable citation links in your root document’s bibliography setup, then recompile.'
+                  : 'This build has no clickable citation links.'}</p>
+                {!readOnly && !citationLinkError && (
+                  <button type="button" className="btn btn-ghost" onClick={handleEnableCitationLinks}>
+                    {activeFile === rootFile ? 'Enable citation links' : `Open ${rootFile}`}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="latex-preview-content" style={{ height: '100%', overflow: 'hidden', padding: 0 }}>
               <CompiledPDFViewer
                 ref={pdfViewerRef}
@@ -1326,6 +1444,9 @@ export function LaTeXView() {
                 // rather than let an old build pass for the current source.
                 showingLastGoodBuild={compileAttempted && !isCompiling && realErrors.length > 0}
                 onInverseSearch={syncTex.available ? handleInverseSearch : undefined}
+                citationSources={citationLabels}
+                onCitationClick={handleOpenCitation}
+                onCitationLinksAvailable={citationLabels.size > 0 ? handleCitationLinksAvailable : undefined}
               >
                 <PreviewPlaceholder
                   // While the in-browser engine is starting or has failed,
@@ -1367,6 +1488,23 @@ export function LaTeXView() {
           <span className="material-symbols-outlined" style={{ fontSize: 16 }}>error</span>
           {shareError}
         </div>
+      )}
+
+      {activeCitationSource && (
+        <CitationSourceDialog key={openCitation?.key} source={activeCitationSource} onDismiss={() => setOpenCitation(null)}
+          onOpenDraft={() => setFindingCitationDraft(true)} />
+      )}
+      {findingCitationDraft && activeCitationSource && activeTexProject && openCitation && (
+        <CitationDraftPicker
+          load={() => findCitationDrafts(activeTexProject, new Set([openCitation.key]), files, {
+            file: activeFileRef.current, source: viewRef.current?.state.doc.toString() ?? '',
+          })}
+          onChoose={jumpToCitation}
+          onDismiss={() => setFindingCitationDraft(false)}
+        />
+      )}
+      {draftJumpFailed && (
+        <div className="compile-toast error" role="status">The draft changed before Papyr could open the citation.</div>
       )}
 
       {secureDialogOpen && activeTexProject && (

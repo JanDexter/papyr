@@ -16,6 +16,9 @@ import {
 import type { SyncStatus } from '../collab/SyncClient';
 import { WorkspaceSyncClient } from '../collab/WorkspaceSyncClient';
 import { HOSTED_SYNC_URL } from '../lib/hostedService';
+import { draftCitationForHighlight, sameCitationPassage } from '../lib/citationSource';
+
+type CitationSelection = Omit<Highlight, 'id' | 'createdAt' | 'docId' | 'color'>;
 
 // EngineState is defined in src/compiler/types.ts but re-declared here to
 // avoid a circular import (the store is imported by the compiler service).
@@ -90,6 +93,7 @@ interface AppState {
   // Citations
   citations: Citation[];
   createCitation: (payload: Omit<Citation, 'id' | 'createdAt'>) => Promise<Citation>;
+  createCitationFromSelection: (document: Document, selection: CitationSelection) => Promise<Citation>;
   deleteCitation: (id: string) => Promise<void>;
   exportBibtex: () => Promise<string>;
 
@@ -115,6 +119,7 @@ interface AppState {
   setEngineError: (error: string | null) => void;
   compiledPdfBlobUrl: string | null;
   compiledPdfProjectId: string | null;
+  compiledCitationReferences: ReadonlyMap<string, string> | null;
   lastCompileContentHash: string | null;
   compiledSynctex: string | null;
   compiledSynctexProjectId: string | null;
@@ -432,6 +437,24 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     set(s => ({ citations: [citation, ...s.citations] }));
     return citation;
   },
+  createCitationFromSelection: async (document, selection) => {
+    const { citations, highlights } = get();
+    const sourceIds = new Set(highlights
+      .filter(h => h.docId === document.id && sameCitationPassage(h, selection))
+      .map(h => h.id));
+    const existing = citations.find(c => c.docId === document.id && sourceIds.has(c.highlightId)
+      && citations.filter(other => other.bibtexKey.toLowerCase() === c.bibtexKey.toLowerCase()).length === 1);
+    if (existing) return existing;
+
+    const highlight: Highlight = {
+      ...selection, id: crypto.randomUUID(), docId: document.id,
+      createdAt: new Date().toISOString(), color: 'yellow',
+    };
+    const citation = draftCitationForHighlight(document, highlight, citations);
+    await api.saveCitationWithHighlight(citation, highlight);
+    set(s => ({ citations: [citation, ...s.citations], highlights: [...s.highlights, highlight] }));
+    return citation;
+  },
   deleteCitation: async (id) => {
     await api.deleteCitation(id);
     set(s => ({ citations: s.citations.filter(c => c.id !== id) }));
@@ -470,13 +493,14 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   setEngineError: (engineError) => set({ engineError }),
   compiledPdfBlobUrl: null,
   compiledPdfProjectId: null,
+  compiledCitationReferences: null,
   lastCompileContentHash: null,
   compiledSynctex: null,
   compiledSynctexProjectId: null,
   setCompiledPdf: (blobUrl, projectId, contentHash) => {
     const prev = get().compiledPdfBlobUrl;
     if (prev) URL.revokeObjectURL(prev);
-    set({ compiledPdfBlobUrl: blobUrl, compiledPdfProjectId: projectId, lastCompileContentHash: contentHash });
+    set({ compiledPdfBlobUrl: blobUrl, compiledPdfProjectId: projectId, compiledCitationReferences: null, lastCompileContentHash: contentHash });
   },
   setCompiledSynctex: (data, projectId) => {
     set({ compiledSynctex: data, compiledSynctexProjectId: data ? projectId : null });
@@ -487,6 +511,7 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     set({
       compiledPdfBlobUrl: null,
       compiledPdfProjectId: null,
+      compiledCitationReferences: null,
       lastCompileContentHash: null,
       compiledSynctex: null,
       compiledSynctexProjectId: null,

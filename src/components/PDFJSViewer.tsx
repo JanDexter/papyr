@@ -49,8 +49,11 @@ interface Props {
   /** 100 = actual size; applied as a CSS transform on the page box, not a
    * re-render, matching how LaTeXView's preview zoom already works. */
   zoom?: number;
+  /** Limit the page's layout width while keeping its original aspect ratio. */
+  maxPageWidth?: number;
   onNumPages: (n: number) => void;
-  onSelection: (info: PdfSelectionInfo | null) => void;
+  onSelection?: (info: PdfSelectionInfo | null) => void;
+  onPageRendered?: (page: number) => void;
   /** Rendered as an absolutely-positioned overlay on top of the page,
    * sized to match it exactly — e.g. highlight rectangles positioned with
    * percentage coordinates, which then scale correctly under `zoom` for
@@ -60,7 +63,7 @@ interface Props {
 
 type Status = 'loading' | 'ready' | 'error';
 
-export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, children }: Props) {
+export function PDFJSViewer({ docId, page, zoom = 100, maxPageWidth, onNumPages, onSelection, onPageRendered, children }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
@@ -136,7 +139,10 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
         const pdfPage = await pdfDocRef.current!.getPage(page);
         if (cancelled) return;
 
-        const viewport = pdfPage.getViewport({ scale: RENDER_SCALE });
+        const baseViewport = pdfPage.getViewport({ scale: RENDER_SCALE });
+        const layoutScale = maxPageWidth === undefined || baseViewport.width <= maxPageWidth
+          ? RENDER_SCALE : RENDER_SCALE * maxPageWidth / baseViewport.width;
+        const viewport = layoutScale === RENDER_SCALE ? baseViewport : pdfPage.getViewport({ scale: layoutScale });
         const canvas = canvasRef.current;
         const textLayerDiv = textLayerRef.current;
         if (!canvas || !textLayerDiv) return;
@@ -173,7 +179,7 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
         blitRenderSurface(surface, canvas);
 
         textLayerDiv.replaceChildren();
-        textLayerDiv.style.setProperty('--total-scale-factor', String(RENDER_SCALE));
+        textLayerDiv.style.setProperty('--total-scale-factor', String(layoutScale));
         textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
         textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
 
@@ -183,6 +189,7 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
           viewport,
         });
         await textLayer.render();
+        if (!cancelled) onPageRendered?.(page);
       } catch (e) {
         // Rendering tasks throw a RenderingCancelledException when
         // superseded by a newer page/zoom request — expected, not a
@@ -201,11 +208,12 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
       cancelled = true;
       renderTaskRef.current?.cancel();
     };
-  }, [status, page, renderZoom]);
+  }, [status, page, renderZoom, maxPageWidth, onPageRendered]);
 
   useEffect(() => () => { closePdf(pdfDocRef.current); }, []);
 
   const computeSelection = (): boolean => {
+    if (!onSelection) return false;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.toString().trim()) {
       onSelection(null);
@@ -258,6 +266,7 @@ export function PDFJSViewer({ docId, page, zoom = 100, onNumPages, onSelection, 
   // text layer, so selecting text elsewhere in the app (a note textarea,
   // say) doesn't spuriously pop this page's annotation toolbar.
   useEffect(() => {
+    if (!onSelection) return;
     const onSelectionChange = () => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !sel.rangeCount) return;

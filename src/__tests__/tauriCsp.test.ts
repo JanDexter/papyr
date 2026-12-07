@@ -14,6 +14,10 @@ const directives = new Map<string, string[]>(
 );
 
 describe('desktop CSP (#96)', () => {
+  it('lets the editor load its WebAssembly while keeping JavaScript eval blocked', () => {
+    expect(directives.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
+  });
+
   it('lets IPC use its custom protocol instead of failing over on every launch', () => {
     expect(directives.get('connect-src')).toEqual(expect.arrayContaining(['ipc:', 'http://ipc.localhost']));
   });

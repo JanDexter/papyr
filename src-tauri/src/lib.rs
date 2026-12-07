@@ -38,6 +38,7 @@ pub fn run() {
             commands::notes::update_note,
             commands::notes::delete_note,
             commands::citations::create_citation,
+            commands::citations::save_citation_with_highlight,
             commands::citations::list_citations,
             commands::citations::delete_citation,
             commands::citations::export_bibtex,

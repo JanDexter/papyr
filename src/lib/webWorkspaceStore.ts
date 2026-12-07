@@ -13,6 +13,7 @@
  * to localStorage with the same `StorageFullError` contract.
  */
 import { StorageFullError, isQuotaError } from './storageFull';
+import type { Citation, Document, Highlight } from '../api/types';
 
 const DB_NAME = 'papyr-workspace';
 const STORE = 'collections';
@@ -195,6 +196,90 @@ export async function writeWorkspaceList<T>(key: WorkspaceCollectionKey, data: T
   }
   await migrateKeyOnce(key);
   await runTx<void>('readwrite', key, s => s.put({ key, value: data } satisfies CollectionRecord<T[]>));
+}
+
+/** Read and append annotation records in one transaction, so a citation and
+ * its source highlight are saved together and concurrent inserts both survive. */
+export async function appendWorkspaceAnnotations({
+  citation, highlight,
+}: { citation?: Citation; highlight?: Highlight }): Promise<void> {
+  const records: ['highlights' | 'citations', Highlight | Citation][] = [];
+  if (highlight) records.push(['highlights', highlight]);
+  if (citation) records.push(['citations', citation]);
+  const sourceDocId = citation && highlight ? citation.docId : null;
+
+  const checkSourceDocument = (documents: Document[] | null | undefined) => {
+    if (sourceDocId !== null && !documents?.some(doc => doc.id === sourceDocId)) {
+      throw new Error('The source PDF is no longer in this workspace');
+    }
+  };
+
+  const append = (key: string, existing: unknown[], row: Highlight | Citation): unknown[] => {
+    if (key === 'citations' && highlight && citation
+      && (existing as Citation[]).some(c => c.bibtexKey.toLowerCase() === citation.bibtexKey.toLowerCase())) {
+      throw new Error('Citation key is already in use');
+    }
+    return [...existing, row];
+  };
+
+  if (!hasIndexedDb()) {
+    if (sourceDocId !== null) checkSourceDocument(readLegacyJson<Document[]>('documents').value);
+    const updates = records.map(([key, row]) => {
+      const snapshot = readLegacyJson<unknown[]>(key);
+      return { key, snapshot, data: append(key, Array.isArray(snapshot.value) ? snapshot.value : [], row) };
+    });
+    let saved = 0;
+    try {
+      for (const { key, data } of updates) {
+        writeLegacyJson(key, data);
+        saved++;
+      }
+    } catch (error) {
+      for (const { key, snapshot } of updates.slice(0, saved)) {
+        if (snapshot.present) writeLegacyJson(key, snapshot.value);
+        else localStorage.removeItem(`${LEGACY_PREFIX}${key}`);
+      }
+      throw error;
+    }
+    return;
+  }
+
+  await Promise.all([
+    ...records.map(([key]) => migrateKeyOnce(key)),
+    ...(sourceDocId === null ? [] : [migrateKeyOnce('documents')]),
+  ]);
+  let failure: unknown;
+  try {
+    await runTx<void>('readwrite', 'annotations', store => {
+      if (sourceDocId !== null) {
+        const docRequest = store.get('documents');
+        docRequest.onsuccess = () => {
+          try {
+            checkSourceDocument((docRequest.result as CollectionRecord<Document[]> | undefined)?.value
+              ?? readLegacyJson<Document[]>('documents').value);
+          } catch (error) {
+            failure = error;
+            store.transaction.abort();
+          }
+        };
+      }
+      for (const [key, row] of records) {
+        const request = store.get(key);
+        request.onsuccess = () => {
+          try {
+            const stored = (request.result as CollectionRecord<unknown[]> | undefined)?.value
+              ?? readLegacyJson<unknown[]>(key).value;
+            store.put({ key, value: append(key, Array.isArray(stored) ? stored : [], row) });
+          } catch (error) {
+            failure = error;
+            store.transaction.abort();
+          }
+        };
+      }
+    });
+  } catch (error) {
+    throw failure ?? error;
+  }
 }
 
 /** Reads a singleton record (e.g. dashboard synthesis). */

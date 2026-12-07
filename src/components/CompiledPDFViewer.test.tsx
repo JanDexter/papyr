@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { CompiledPDFViewer } from './CompiledPDFViewer';
 import { useAppStore } from '../store/useAppStore';
 
@@ -10,14 +11,16 @@ const mockRenderTask = {
 };
 
 const mockPage = {
-  getViewport: vi.fn(() => ({ width: 612, height: 792 })),
+  getViewport: vi.fn(() => ({ width: 612, height: 792, convertToViewportPoint: (x: number, y: number) => [x, 792 - y] })),
   render: vi.fn(() => mockRenderTask),
   streamTextContent: vi.fn(() => ({})),
+  getAnnotations: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
 };
 
 const mockDoc = {
   numPages: 3,
   getPage: vi.fn(() => Promise.resolve(mockPage)),
+  getDestinations: vi.fn(async () => new Map()),
   destroy: vi.fn(),
 };
 
@@ -80,6 +83,31 @@ afterEach(() => {
 });
 
 describe('CompiledPDFViewer', () => {
+  it('opens citation sources from the keyboard and passes Ctrl+click through to SyncTeX', async () => {
+    useAppStore.setState({ compiledPdfBlobUrl: 'blob:http://localhost/citation-preview' });
+    mockPage.getAnnotations.mockResolvedValueOnce([{ subtype: 'Link', dest: 'cite.paper-1', rect: [30, 40, 60, 50] }]);
+    const open = vi.fn();
+    const inverse = vi.fn();
+    render(
+      <CompiledPDFViewer
+        citationSources={new Map([['paper-1', 'Test paper, page 2']])}
+        onCitationClick={open}
+        onInverseSearch={inverse}
+      >
+        <div>fallback</div>
+      </CompiledPDFViewer>,
+    );
+
+    const link = await screen.findByRole('button', { name: 'Open citation source: Test paper, page 2' });
+    fireEvent.click(link, { ctrlKey: true, clientX: 15, clientY: 20 });
+    expect(inverse).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+
+    link.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledExactlyOnceWith('paper-1');
+  });
+
   it('renders HTML fallback when no compiled PDF exists', () => {
     render(
       <CompiledPDFViewer>

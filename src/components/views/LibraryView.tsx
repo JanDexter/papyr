@@ -3,15 +3,18 @@ import type { MouseEvent } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { matchesQuery } from '../../lib/search';
 import { pickAndImportPdfs } from '../../lib/pickPdfs';
-import { isTauri } from '../../api';
+import { isTauri, type Document } from '../../api';
 import type { PdfSelectionInfo } from '../PDFJSViewer';
+import { CitationDraftPicker } from '../latex/CitationDraftPicker';
+import { findCitationDrafts, type CitationDraftLocation } from '../latex/citationDrafts';
 
 const PDFJSViewer = React.lazy(() =>
   import('../PDFJSViewer').then(m => ({ default: m.PDFJSViewer }))
 );
 
-export function LibraryView() {
-  const { activeDocument, setActiveDocument, documents, importPdf, highlights, collabToken, uploadDocumentBlob, parseDocumentMetadata, searchQuery } = useAppStore();
+export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (target: CitationDraftLocation) => void }) {
+  const { activeDocument, setActiveDocument, documents, importPdf, highlights, citations, texProjects, collabToken, uploadDocumentBlob, parseDocumentMetadata, searchQuery } = useAppStore();
+  const [draftLookup, setDraftLookup] = useState<{ docId: string; keys: ReadonlySet<string> } | null>(null);
   const [pdfSelection, setPdfSelection] = useState<PdfSelectionInfo | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [numPages, setNumPages] = useState(1);
@@ -241,21 +244,28 @@ export function LibraryView() {
             onNumPages={setNumPages}
             onSelection={setPdfSelection}
           >
-            {pageHighlights.map(h => (
-              <div
-                key={h.id}
-                style={{
+            {pageHighlights.map(h => {
+              const keys = new Set(citations.filter(citation => citation.highlightId === h.id && citation.docId === h.docId
+                && citations.filter(other => other.bibtexKey.toLowerCase() === citation.bibtexKey.toLowerCase()).length === 1)
+                .map(citation => citation.bibtexKey));
+              const style = {
                   position: 'absolute',
                   top: `${h.y * 100}%`,
                   left: `${h.x * 100}%`,
                   width: `${h.w * 100}%`,
                   height: `${h.h * 100}%`,
                   background: h.color === 'yellow' ? 'rgba(255,220,0,0.35)' : 'rgba(100,149,237,0.35)',
-                  pointerEvents: 'none',
                   borderRadius: 2,
-                }}
-              />
-            ))}
+              } satisfies React.CSSProperties;
+              return onOpenCitationDraft && keys.size > 0 ? (
+                <button key={h.id} type="button" className="citation-passage-link" style={style}
+                  aria-label={`Find citation in drafts: ${h.text}`} title="Find this passage in your drafts"
+                  onClick={event => {
+                    event.stopPropagation();
+                    setDraftLookup({ docId: h.docId, keys });
+                  }} />
+              ) : <div key={h.id} style={{ ...style, pointerEvents: 'none' }} />;
+            })}
           </PDFJSViewer>
           </Suspense>
         </div>
@@ -264,7 +274,7 @@ export function LibraryView() {
         {pdfSelection && (
           <AnnotationToolbar
             selection={pdfSelection}
-            doc={activeDocument as any}
+            doc={activeDocument}
             // Dismiss only the selection the action was taken on. The save
             // runs first and can be slow (IPC to SQLite on desktop); by the
             // time it returns the reader may have selected something else,
@@ -272,13 +282,25 @@ export function LibraryView() {
             onDismiss={done => setPdfSelection(cur => (cur === done ? null : cur))}
           />
         )}
+        {onOpenCitationDraft && draftLookup?.docId === activeDocument.id && (
+          <CitationDraftPicker
+            load={async () => (await Promise.all(texProjects.map(project => findCitationDrafts(project, draftLookup.keys)))).flat()}
+            onChoose={target => {
+              setDraftLookup(null);
+              onOpenCitationDraft(target);
+            }}
+            onDismiss={() => setDraftLookup(null)}
+          />
+        )}
       </div>
     </div>
   );
 }
 
-function AnnotationToolbar({ selection, doc, onDismiss }: { selection: PdfSelectionInfo; doc: any; onDismiss: (done: PdfSelectionInfo) => void }) {
-  const { createHighlight, createNote, createCitation, setRightTab } = useAppStore();
+function AnnotationToolbar({ selection, doc, onDismiss }: { selection: PdfSelectionInfo; doc: Document; onDismiss: (done: PdfSelectionInfo) => void }) {
+  const { createHighlight, createNote, createCitationFromSelection, setRightTab } = useAppStore();
+  const [savingCitation, setSavingCitation] = useState(false);
+  const [citationError, setCitationError] = useState<PdfSelectionInfo | null>(null);
   const { text, page, xFrac: x, yFrac: y, wFrac: w, hFrac: h, clientX, clientY, quotePrefix, quoteSuffix } = selection;
 
   const hl = async () => {
@@ -300,26 +322,31 @@ function AnnotationToolbar({ selection, doc, onDismiss }: { selection: PdfSelect
   };
 
   const cite = async () => {
-    const key = `${(doc.author || 'unknown').split(' ')[0].toLowerCase()}${doc.year || '2024'}`;
-    await createCitation({
-      docId: doc.id,
-      highlightId: '',
-      bibtexKey: key,
-      author: doc.author || 'Unknown',
-      title: doc.title || 'Unknown',
-      year: doc.year || 2024,
-      format: 'bibtex',
-      rawBibtex: `@article{${key},\n  author = {${doc.author}},\n  title  = {${doc.title}},\n  year   = {${doc.year || 2024}}\n}`,
-    });
-    setRightTab('citations');
-    onDismiss(selection);
+    setSavingCitation(true);
+    setCitationError(null);
+    try {
+      await createCitationFromSelection(doc, {
+        text, page, x, y, w, h, quotePrefix: quotePrefix || '', quoteSuffix: quoteSuffix || '',
+      });
+      setRightTab('citations');
+      onDismiss(selection);
+    } catch (error) {
+      console.error('Could not save citation:', error);
+      setCitationError(selection);
+    } finally {
+      setSavingCitation(false);
+    }
   };
 
   return (
     <div className="floating-toolbar" style={{ left: clientX - 110, top: clientY - 50, position: 'fixed' }} onClick={e => e.stopPropagation()}>
       <button className="float-btn hl-btn"   onClick={hl}>   <span className="material-symbols-outlined" style={{ fontSize: 14 }}>highlight</span>  Highlight</button>
       <button className="float-btn note-btn" onClick={note}> <span className="material-symbols-outlined" style={{ fontSize: 14 }}>edit_note</span>   Note</button>
-      <button className="float-btn cite-btn" onClick={cite}> <span className="material-symbols-outlined" style={{ fontSize: 14 }}>format_quote</span> Cite</button>
+      <button className="float-btn cite-btn" onClick={cite} disabled={savingCitation}>
+        <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 14 }}>format_quote</span>
+        {savingCitation ? 'Saving…' : 'Cite'}
+      </button>
+      {citationError === selection && <span role="alert">Couldn’t save citation. Try again.</span>}
     </div>
   );
 }

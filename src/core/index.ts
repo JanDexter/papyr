@@ -103,7 +103,8 @@ export interface BibEntry {
 }
 
 export function parseBib(src: string): BibEntry[] {
-  return wasm.parseBib(src) as BibEntry[];
+  const entries = wasm.parseBib(src) as Array<Omit<BibEntry, 'fields'> & { fields: Map<string, string> }>;
+  return entries.map(entry => ({ ...entry, fields: Object.fromEntries(entry.fields) }));
 }
 
 export function parseBibKeys(src: string): string[] {

@@ -21,7 +21,7 @@ import {
   deleteTexFileRecord, ensureTexFilesMigrated, listTexFileNames, putTexFile, putTexFiles, readTexFileContent,
 } from '../lib/texFileStore';
 import {
-  readWorkspaceList, readWorkspaceRecord, writeWorkspaceList, writeWorkspaceRecord,
+  appendWorkspaceAnnotations, readWorkspaceList, readWorkspaceRecord, writeWorkspaceList, writeWorkspaceRecord,
 } from '../lib/webWorkspaceStore';
 import { getCompilationService } from '../compiler/CompilationService';
 import { IndexedDBAuxFileCache } from '../compiler/AuxFileCache';
@@ -338,9 +338,7 @@ export const webApi: PapyrApi = {
 
   async createHighlight(payload: Omit<Highlight, 'id' | 'createdAt'>): Promise<Highlight> {
     const h: Highlight = { ...payload, id: uid(), createdAt: now() };
-    const all = await readWorkspaceList<Highlight>('highlights');
-    all.push(h);
-    await writeWorkspaceList('highlights', all);
+    await appendWorkspaceAnnotations({ highlight: h });
     return h;
   },
 
@@ -398,10 +396,15 @@ export const webApi: PapyrApi = {
 
   async createCitation(payload: Omit<Citation, 'id' | 'createdAt'>): Promise<Citation> {
     const c: Citation = { ...payload, id: uid(), createdAt: now() };
-    const all = await readWorkspaceList<Citation>('citations');
-    all.push(c);
-    await writeWorkspaceList('citations', all);
+    await appendWorkspaceAnnotations({ citation: c });
     return c;
+  },
+
+  async saveCitationWithHighlight(citation, highlight) {
+    if (citation.docId !== highlight.docId || citation.highlightId !== highlight.id) {
+      throw new Error('Citation and highlight must refer to the same source');
+    }
+    await appendWorkspaceAnnotations({ citation, highlight });
   },
 
   async deleteCitation(id: string): Promise<void> {
@@ -426,7 +429,7 @@ export const webApi: PapyrApi = {
     all.push(project);
     await writeWorkspaceList('texProjects', all);
     // Project files live in IndexedDB, one record per file (#109).
-    const defaultContent = `\\documentclass{article}\n\\begin{document}\n\\title{${name}}\n\\maketitle\n\nYour content here.\n\n\\end{document}\n`;
+    const defaultContent = `\\documentclass{article}\n\\usepackage[hidelinks]{hyperref}\n\\begin{document}\n\\title{${name}}\n\\maketitle\n\nYour content here.\n\n\\end{document}\n`;
     await putTexFiles(project.id, { 'main.tex': defaultContent, 'references.bib': '' });
     return project;
   },

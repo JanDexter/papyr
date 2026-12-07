@@ -37,6 +37,38 @@ describe('webApi desktop-parity behaviors (#2, #3)', () => {
     expect(Array.from(readBin)).toEqual(Array.from(bytes));
   });
 
+  it('saves citation and highlight together and preserves concurrent annotations', async () => {
+    const doc = await webApi.importPdf('citation-source.pdf');
+    const highlight = {
+      id: 'citation-highlight', docId: doc.id, text: 'selected passage', page: 3,
+      x: 0.1, y: 0.2, w: 0.4, h: 0.025, color: 'yellow',
+      quotePrefix: 'before', quoteSuffix: 'after', createdAt: '2026-12-07T00:00:00Z',
+    };
+    const citation = {
+      id: 'citation', highlightId: highlight.id, docId: doc.id, bibtexKey: 'citationkey',
+      author: 'Author', title: 'Paper', year: 2026, format: 'bibtex' as const,
+      rawBibtex: '@article{citationkey}', createdAt: highlight.createdAt,
+    };
+    const [, ordinary] = await Promise.all([
+      webApi.saveCitationWithHighlight(citation, highlight),
+      webApi.createHighlight({ ...highlight, text: 'unrelated', page: 1 }),
+    ]);
+    expect(await webApi.listHighlights(doc.id)).toEqual(expect.arrayContaining([highlight, ordinary]));
+    expect(await webApi.listCitations()).toEqual([citation]);
+
+    const secondHighlight = { ...highlight, id: 'aborted-highlight', page: 5 };
+    await expect(webApi.saveCitationWithHighlight({
+      ...citation, id: 'aborted-citation', bibtexKey: 'CITATIONKEY', highlightId: secondHighlight.id,
+    }, secondHighlight)).rejects.toThrow('Citation key is already in use');
+    expect(await webApi.listHighlights(doc.id)).toHaveLength(2);
+    expect(await webApi.listCitations()).toEqual([citation]);
+
+    await webApi.deleteDocument(doc.id);
+    await expect(webApi.saveCitationWithHighlight(citation, highlight)).rejects.toThrow('source PDF is no longer');
+    expect(await webApi.listHighlights(doc.id)).toEqual([]);
+    expect(await webApi.listCitations()).toEqual([]);
+  });
+
   it('cascade-deletes highlights, notes, citations, provenance links, and PDF bytes on deleteDocument', async () => {
     const doc = await webApi.importPdf('cascade.pdf');
     await webApi.storeFileBytes!(doc.id, new TextEncoder().encode('%PDF-1.4'));

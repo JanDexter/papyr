@@ -16,6 +16,7 @@ import {
 import {
   clientPointToPdfPoint, pdfRectToCssBox,
 } from './latex/useSyncTex';
+import { scanPdfCitationHotspots, type PdfCitationHotspot } from './latex/pdfCitationHotspots';
 import {
   createRenderSurface, getLocalRenderProfile, presentRenderSurface,
 } from '../lib/pdfRenderConfig';
@@ -87,6 +88,11 @@ export interface CompiledPDFViewerProps {
    * page number and click position in PDF points (top-left origin) (#2).
    */
   onInverseSearch?: (page: number, xPt: number, yPt: number) => void;
+  /** Unambiguous citation keys with a local source, mapped to its display label. */
+  citationSources?: ReadonlyMap<string, string>;
+  onCitationClick?: (key: string) => void;
+  /** Reports whether the current PDF has link metadata for any supplied key. */
+  onCitationLinksAvailable?: (available: boolean) => void;
 }
 
 /** The document on screen: its URL and every page's size in points. */
@@ -140,6 +146,7 @@ const renderKey = (version: number, zoom: number) => `${version}@${zoom}`;
  */
 export function CompiledPDFViewer({
   children, ref, showingLastGoodBuild = false, onInverseSearch,
+  citationSources, onCitationClick, onCitationLinksAvailable,
 }: CompiledPDFViewerProps) {
   const storedPdfBlobUrl = useAppStore(s => s.compiledPdfBlobUrl);
   const compiledPdfProjectId = useAppStore(s => s.compiledPdfProjectId);
@@ -157,6 +164,10 @@ export function CompiledPDFViewer({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [syncFlash, setSyncFlash] = useState<(SyncTexLocation & { token: number }) | null>(null);
+  const [citationHotspots, setCitationHotspots] = useState<{
+    version: number;
+    pages: ReadonlyMap<number, PdfCitationHotspot[]>;
+  } | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashSeqRef = useRef(0);
   /**
@@ -403,6 +414,30 @@ export function CompiledPDFViewer({
       pdfDocRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const doc = pdfDocRef.current;
+    if (!doc || !loaded || !citationSources?.size || !onCitationClick) {
+      setCitationHotspots(null);
+      onCitationLinksAvailable?.(false);
+      return;
+    }
+    const version = loaded.version;
+    let cancelled = false;
+    setCitationHotspots(null);
+    void scanPdfCitationHotspots(doc, new Set(citationSources.keys()), (index, hotspots) => {
+      setCitationHotspots(current => {
+        const pages = new Map(current?.version === version ? current.pages : undefined);
+        pages.set(index, hotspots);
+        return { version, pages };
+      });
+    }, () => !cancelled && pdfDocRef.current === doc).then(available => {
+      if (!cancelled && pdfDocRef.current === doc) onCitationLinksAvailable?.(available);
+    }).catch(() => {
+      if (!cancelled && pdfDocRef.current === doc) onCitationLinksAvailable?.(false);
+    });
+    return () => { cancelled = true; };
+  }, [loaded, citationSources, onCitationClick, onCitationLinksAvailable]);
 
   // ── Fit to width ─────────────────────────────────────────────────────
 
@@ -700,6 +735,7 @@ export function CompiledPDFViewer({
         >
           {pages.map((size, index) => {
             const css = pageCssSize(size, previewZoom);
+            const links = citationHotspots?.version === loaded?.version ? citationHotspots?.pages.get(index) : undefined;
             const flashBox = syncFlash && syncFlash.page === index + 1
               ? pdfRectToCssBox(syncFlash, previewZoom)
               : null;
@@ -746,6 +782,31 @@ export function CompiledPDFViewer({
                   className="compiled-pdf-page-canvas"
                   style={{ width: '100%', height: '100%' }}
                 />
+                {onCitationClick && links?.map((link, linkIndex) => {
+                  const label = citationSources?.get(link.key);
+                  if (label === undefined) return null;
+                  const action = `Open ${link.kind} source: ${label}`;
+                  return (
+                    <button
+                      key={`${link.key}-${linkIndex}`}
+                      type="button"
+                      className="compiled-pdf-citation-link"
+                      title={action}
+                      aria-label={action}
+                      onClick={e => {
+                        // Preserve the pane's Ctrl/Cmd+click to inverse SyncTeX.
+                        if (onInverseSearch && (e.ctrlKey || e.metaKey)) return;
+                        e.stopPropagation();
+                        onCitationClick(link.key);
+                      }}
+                      style={{
+                        position: 'absolute', left: `${100 * link.left}%`, top: `${100 * link.top}%`,
+                        width: `${100 * link.width}%`, height: `${100 * link.height}%`, padding: 0,
+                        borderRadius: 2, boxShadow: 'inset 0 -1px var(--accent-strong, #2563eb)',
+                      }}
+                    />
+                  );
+                })}
                 {flashBox && (
                   <div
                     key={syncFlash!.token}

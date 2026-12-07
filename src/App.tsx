@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAppStore } from './store/useAppStore';
 import { LeftSidebar } from './components/LeftSidebar';
 import { FocusSidebar } from './components/FocusSidebar';
@@ -19,6 +19,7 @@ import { isTauri } from './api';
 import { parseRoute, navigate } from './lib/route';
 import type { RedeemResult } from './api/projects';
 import type { TexProject } from './api';
+import type { CitationDraftLocation } from './components/latex/citationDrafts';
 import './index.css';
 
 // Lazy-load heavy views (CodeMirror, yjs, force-graph, etc.)
@@ -79,6 +80,20 @@ export default function App() {
   const googleUser = useAppStore(s => s.googleUser);
   const authResolved = useAppStore(s => s.authResolved);
   const [activeView, setActiveView] = useState<AppView>('dashboard');
+  const [citationDraftTarget, setCitationDraftTarget] = useState<CitationDraftLocation | null>(null);
+  const clearCitationDraftTarget = useCallback(() => setCitationDraftTarget(null), []);
+
+  const openCitationDraft = (target: CitationDraftLocation) => {
+    const store = useAppStore.getState();
+    const project = store.texProjects.find(item => item.id === target.projectId);
+    if (!project) return;
+    store.openSharedProject(null, null);
+    store.setActiveTexProject(project);
+    if (store.centerMode === 'pdf') store.setCenterMode('split');
+    store.setEditorMode('code');
+    setCitationDraftTarget(target);
+    setActiveView('latex');
+  };
 
   useEffect(() => { loadAll(); }, []);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -224,10 +239,12 @@ export default function App() {
         {/* Main content */}
         <main className="main-canvas" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {activeView === 'dashboard' && <DashboardView onNavigate={setActiveView} />}
-          {activeView === 'library'   && <LibraryView />}
+          {activeView === 'library'   && <LibraryView onOpenCitationDraft={openCitationDraft} />}
           {activeView === 'notes'     && <NotesView />}
           {activeView === 'graph'     && <Suspense fallback={<ViewLoader />}><KnowledgeGraphView onNavigate={setActiveView} /></Suspense>}
-          {activeView === 'latex'     && <Suspense fallback={<ViewLoader />}><LaTeXView /></Suspense>}
+          {activeView === 'latex'     && <Suspense fallback={<ViewLoader />}><LaTeXView
+            citationDraftTarget={citationDraftTarget} onCitationDraftHandled={clearCitationDraftTarget}
+          /></Suspense>}
         </main>
 
         {/* Focus / right sidebar */}

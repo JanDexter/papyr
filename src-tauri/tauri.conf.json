@@ -22,7 +22,7 @@
     ],
     "security": {
       "dangerousDisableAssetCspModification": ["style-src"],
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost blob: ws: wss: http://localhost:* https://*.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com ws://localhost:* https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; img-src 'self' asset: blob: data: https://lh3.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost blob: ws: wss: http://localhost:* https://*.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com ws://localhost:* https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; img-src 'self' asset: blob: data: https://lh3.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'"
     }
   },
   "plugins": {

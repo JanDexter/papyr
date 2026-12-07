@@ -843,6 +843,112 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 
 .pdfjs-page canvas { display: block; }
 
+.citation-source-dialog {
+  width: min(760px, calc(100vw - 24px));
+  height: min(900px, 90dvh);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--on-surface);
+  background: var(--surface-container-lowest);
+  border: var(--ghost-border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-md);
+}
+
+.citation-source-dialog[open] { display: flex; flex-direction: column; }
+.citation-source-dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+.citation-source-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-4);
+}
+
+.citation-source-header > div { flex: 1 1 210px; min-width: 0; }
+.citation-source-header h2 { font: 700 18px/1.3 var(--font-headline); overflow-wrap: anywhere; }
+.citation-source-header p { color: var(--secondary); font-size: 13px; }
+
+.citation-source-quote {
+  max-height: 20dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0 var(--sp-4) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-container-low);
+  border-left: 2px solid var(--accent-strong);
+}
+
+.citation-source-quote span { font: 600 12px var(--font-label); color: var(--secondary); }
+.citation-source-quote p { margin-top: var(--sp-1); }
+
+.citation-source-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1);
+  font: 500 13px var(--font-label);
+}
+
+.citation-source-pages button:disabled { opacity: 0.45; cursor: default; }
+.citation-source-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: var(--sp-3);
+  background: var(--surface-container);
+}
+
+.citation-source-passage {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid rgba(158, 102, 0, 0.85);
+  background: rgba(255, 203, 49, 0.38);
+}
+
+.citation-passage-link { display: block; padding: 0; pointer-events: auto; }
+.citation-passage-link:hover, .citation-passage-link:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+.citation-draft-picker {
+  width: min(520px, calc(100vw - 24px));
+  max-height: 75dvh;
+  margin: auto;
+  padding: var(--sp-4);
+  color: var(--on-surface);
+  background: var(--surface-container-lowest);
+  border: var(--ghost-border);
+  border-radius: var(--r-xl);
+}
+
+.citation-draft-picker::backdrop { background: rgba(0, 0, 0, 0.55); }
+.citation-draft-picker h2 { font: 700 18px var(--font-headline); }
+.citation-draft-picker p, .citation-draft-picker ul { margin: var(--sp-3) 0; }
+.citation-draft-picker ul { list-style: none; padding: 0; }
+.citation-draft-picker li + li { margin-top: var(--sp-2); }
+.citation-draft-result {
+  display: grid;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  text-align: left;
+  color: var(--on-surface);
+  background: var(--surface-container);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+.citation-draft-result:hover { background: var(--surface-container-high); }
+.citation-draft-result span { color: var(--secondary); font: 12px var(--font-mono); }
+
 .pdfjs-page .textLayer {
   user-select: text;
   cursor: text;
@@ -1281,6 +1387,19 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
   justify-content: center;
   padding: var(--sp-8);
 }
+
+.citation-link-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-container-lowest);
+  border-bottom: var(--ghost-border);
+  font: 500 12px var(--font-label);
+}
+
+.compiled-pdf-citation-link:hover { background: rgba(37, 99, 235, 0.16); }
 
 .editor-pane-body { flex: 1; overflow: hidden; }
 
