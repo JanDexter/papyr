@@ -6,10 +6,8 @@
  *
  * It needs the built tree, which is hundreds of megabytes and not in the
  * repository, so the suite is skipped unless one is found: PAPYR_TEXLIVE_DIR,
- * or public/texlive or dist/texlive. CI does not build it for vitest: the
- * self-hosted E2E (e2e-selfhost/) compiles against the image's own tree
- * instead. A skip is printed with the reason so it is not mistaken for a
- * pass.
+ * or public/texlive or dist/texlive. A skip is printed with the reason
+ * when the tree is unavailable.
  */
 import fs from 'node:fs';
 import path from 'node:path';

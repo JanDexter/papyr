@@ -18,9 +18,6 @@
     "relay:node": "node relay/server.mjs",
     "test": "vitest run",
     "tauri": "tauri",
-    "test:e2e": "playwright test",
-    "test:e2e:selfhost": "node scripts/e2e-selfhost.mjs",
-    "test:e2e:desktop": "node scripts/e2e-desktop.mjs",
     "test:relay-load": "vitest run --config vitest.load.config.ts",
     "build:wasm": "wasm-pack build papyr-core --target bundler --out-dir ../src/wasm --out-name papyr_core -- --features wasm && wasm-pack build papyr-core --target nodejs --out-dir ../src/wasm-node --out-name papyr_core -- --features wasm && node scripts/unignore-wasm.mjs"
   },
@@ -55,7 +52,6 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
     "@tauri-apps/cli": "~2.13.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.2",

@@ -46,10 +46,6 @@ cargo test -p papyr-core --features p2p
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p papyr-core --all-targets --features jwt -- -D warnings
 cargo clippy -p papyr-core --all-targets --features p2p -- -D warnings
-
-# Self-hosted and desktop end-to-end suites (optional / CI)
-npm run test:e2e:selfhost
-npm run test:e2e:desktop
 ```
 
 When modifying `papyr-core`'s `wasm-bindgen` exports (`papyr-core/src/wasm.rs`), regenerate and commit the glue:

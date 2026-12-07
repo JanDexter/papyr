@@ -9,7 +9,7 @@ Tracking issues: #92, #99, #112.
 
 A self-hosted install contacts nobody but itself. The fonts and icons ship
 with the app. The only other server a page talks to is a local AI server, if
-you configure one. The end-to-end run checks this on every request.
+you configure one.
 
 ## Quick start
 
@@ -44,8 +44,7 @@ The `https` profile adds [Caddy](https://caddyserver.com) with
 `deploy/Caddyfile`. It gets and renews a Let's Encrypt certificate, sends
 HSTS, compresses responses, and passes WebSocket upgrades through. `DOMAIN`
 must resolve to the machine, and ports 80 and 443 must be reachable.
-`DOMAIN=localhost` uses Caddy's own local CA, which is how the end-to-end
-run tests HTTPS.
+`DOMAIN=localhost` uses Caddy's own local CA.
 
 Any other reverse proxy works too. It must forward WebSocket upgrades on
 `/rooms/…`. It should send HSTS and compress responses, because the relay
@@ -542,9 +541,9 @@ Before you hand out links to an install other people rely on:
 ## Compiling LaTeX in the browser
 
 The web app compiles LaTeX itself, with pdfTeX running in a Web Worker in the
-visitor's browser (#35). Your server provides the files; nobody else is
-contacted, and the self-hosted end-to-end run checks that. The details,
-measurements and limits are in [browser-latex.md](browser-latex.md).
+visitor's browser (#35). The browser loads the compiler files from your
+server. See [browser-latex.md](browser-latex.md) for details, measurements
+and limits.
 
 **What the image contains.** A Dockerfile stage downloads TeX Live 2025
 packages from a frozen archive mirror, checks every file against the
@@ -597,10 +596,9 @@ server provides no compiler. The same happens to a build served without
 `dist/texlive/`.
 
 **Developing.** `npm run dev` serves `public/texlive/`, which is ignored by
-git: run `node scripts/fetch-texlive.mjs` once (needs `tar` and `xz` on
-`PATH`). Downloads are cached in `.texlive-cache/` (`TEXLIVE_CACHE`
-overrides it). `npm run test:e2e:selfhost` builds the tree into its output
-folder unless `PAPYR_TEXLIVE_DIR` points at one already built.
+git. Run `node scripts/fetch-texlive.mjs` once with a `tar` that supports
+`.tar.xz` archives. Downloads are cached in `.texlive-cache/`
+(`TEXLIVE_CACHE` overrides it).
 
 ## Local AI
 
@@ -609,53 +607,6 @@ chat API (`/v1/chat/completions`): Ollama, LM Studio, or llama.cpp's
 `llama-server`. A browser page calls the server directly, so the server must
 allow the page's origin. `llama-server` does by default. For Ollama, set
 `OLLAMA_ORIGINS`.
-
-## End-to-end test
-
-`npm run test:e2e:selfhost` builds the self-hosted app, serves it from the
-relay, and drives every web feature in headless Chromium. That covers the
-library with the PDFs in `docs/example`, reading, highlights, notes,
-citations, search, the knowledge graph, local AI (sidebar chat, AI Expand,
-dashboard synthesis), the LaTeX editor, and secure links with editors,
-viewers and replaced links. It also compiles a document with pdfLaTeX and
-BibTeX in the browser and checks the PDF's text, and reports a LaTeX error.
-It also covers export and persistence. All output goes to `PAPYR_E2E_DIR`.
-
-```bash
-PAPYR_E2E_DIR=C:/papyr-e2e \
-PAPYR_LLAMA_SERVER=C:/papyr-e2e/llama/llama-server.exe \
-PAPYR_LLAMA_MODEL=C:/papyr-e2e/models/qwen2.5-0.5b-instruct-q2_k.gguf \
-npm run test:e2e:selfhost
-```
-
-Add `-- --headed` to watch it in a browser window. To test the Docker image
-instead of a native relay, start it with `docker compose up -d` and set
-`PAPYR_E2E_URL=http://localhost:8787`. The run then uses that install and
-does not start its own relay.
-
-The runner starts `llama-server` CPU-only (`-ngl 0`). Any small model will
-do, because the test checks the wiring and not the quality of the answers.
-Without a model, the AI tests are skipped and the run says so.
-
-### The desktop app
-
-`npm run test:e2e:desktop` (Windows) drives the built desktop app itself.
-It covers importing through the real file dialog, reading, annotations in
-SQLite, local AI through the Rust backend, native `pdflatex` with the preview,
-shell escape staying off, a secure link with a browser collaborator whose
-edit the desktop then compiles, export, and quitting and relaunching. It takes
-the same `PAPYR_*` variables:
-
-```bash
-npm run tauri build -- --debug --no-bundle    # builds target/debug/papyr-app.exe
-PAPYR_E2E_DIR=C:/papyr-e2e npm run test:e2e:desktop
-```
-
-The app keeps its data in fixed per-user folders. The run moves any existing
-ones aside first and puts them back afterwards, also when it fails or is
-interrupted, so it never touches real data. Native file dialogs are answered
-through Windows UI Automation. The run opens real windows, so leave the
-machine alone while it runs.
 
 ## Wire format
 

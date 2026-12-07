@@ -4,8 +4,7 @@
  * The fake answers the same messages the patched SwiftLaTeX worker does, so
  * what is under test is texEngine.ts itself: how many passes it runs, when
  * it stops, what it reports and what it refuses to run. The real engine
- * compiling real documents is texEngine.real.test.ts and the Playwright
- * run in e2e-selfhost/.
+ * compiles real documents in texEngine.real.test.ts.
  */
 import { describe, it, expect } from 'vitest';
 import {

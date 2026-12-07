@@ -135,4 +135,4 @@ in `dist-desktop` before Tauri packages the app.
 Downloads are cached in `.texlive-cache/` (or `TEXLIVE_CACHE`).
 `texEngine.real.test.ts` runs real documents through the real engine under
 Node when a tree is found (`PAPYR_TEXLIVE_DIR`, `public/texlive` or
-`dist/texlive`); the self-hosted Playwright run compiles in the browser.
+`dist/texlive`).

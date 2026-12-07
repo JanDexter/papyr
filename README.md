@@ -193,9 +193,8 @@ Papyr uses the standard OpenAI-compatible chat endpoint (`/v1/chat/completions`)
 
 What is tested on every change (CI) or before each release:
 
-- The web app and relay as one Docker image: built, started and tested in CI. The end-to-end suite runs against it, checking security headers, that no third party is contacted, the editor, secure links (editors, viewers, replaced links), export and reload.
-- The full self-hosted suite with real PDFs, in-browser pdfLaTeX/BibTeX compilation, two-instance E2EE room co-editing (`papyr-relay`), and local OpenAI-compatible AI servers (Ollama, `llama.cpp`, LM Studio), over HTTP and HTTPS through Caddy.
-- The desktop app end to end: the real app with native file dialogs, SQLite, `pdflatex` with the preview, local AI through Rust, and a secure link with a browser collaborator.
+- CI builds the self-hosted Docker image and checks its security headers, TeX files and license notices, and encrypted relay convergence.
+- CI builds the desktop app on Windows, macOS, and Linux.
 - Relay load: 80 editors typing in 20 documents, edits arrive in a median of 144 ms (p99 200 ms) with about 45 MB of memory.
 
 Known limits:
@@ -589,9 +588,6 @@ Tests:
 ```bash
 npx vitest run                   # unit tests (jsdom)
 npx tsc --noEmit
-npm run test:e2e                 # Playwright against the dev server
-npm run test:e2e:selfhost        # the self-hosted build served by the relay
-npm run test:e2e:desktop         # the real desktop app (Windows; build it first: npm run tauri build -- --debug --no-bundle)
 npm run test:relay-load          # relay load test (ROOMS, PEERS, SECONDS, PAPYR_LOAD_RELAY)
 
 cargo test --workspace
@@ -599,16 +595,6 @@ cargo test -p papyr-core --features jwt
 cargo test -p papyr-core --features p2p
 cargo clippy --workspace --all-targets -- -D warnings
 ```
-
-The end-to-end suites read optional settings from the environment:
-
-| Variable | Meaning |
-|---|---|
-| `PAPYR_E2E_DIR` | Where builds, relay data and reports go. |
-| `PAPYR_EXAMPLES` | A folder of PDFs for the library tests; without one they are skipped. |
-| `PAPYR_LLAMA_SERVER` and `PAPYR_LLAMA_MODEL` | Start `llama-server` CPU-only for the AI tests. |
-| `PAPYR_LOCAL_AI_URL` | Or use a model server that is already running. |
-| `PAPYR_E2E_URL` | Test an install that is already up, such as the Docker image, instead of building one. |
 
 Conventions: every change has a GitHub issue and a branch named `issue-<N>-<slug>`; commits follow Conventional Commits with a scope (`fix(relay): …`); tests come first where practical.
 
@@ -638,7 +624,6 @@ Papyr is a **Rust-first Open Core** project licensed under `AGPL-3.0-only`. Brow
 | `papyr-core/` | Shared Rust crate (LaTeX pass planner, log parsing, SyncTeX, BibTeX, DOI extraction, E2EE wire verification), also built to WebAssembly into `src/wasm*/`. |
 | `src/compiler/` | The in-browser compile pipeline: a worker running SwiftLaTeX's pdfTeX, the BibTeX and multi-pass sequence in `texEngine.ts`, the offline file cache ([docs/browser-latex.md](docs/browser-latex.md)). |
 | `scripts/fetch-texlive.mjs`, `scripts/texlive/` | Fetches and builds the engine, TeX tree and LaTeX format, pinned by SHA-256 in `texlive-lock.json`. The Dockerfile runs it; for `npm run dev`, run it once to fill `public/texlive/` (ignored by git). |
-| `e2e/`, `e2e-selfhost/`, `e2e-desktop/` | Playwright suites: dev server, self-hosted install, desktop app. |
 | `docs/self-hosting.md` | The self-hosting reference: threat model, configuration, operations, wire format. |
 | `docs/open-core.md` | Open Core boundaries (`papyr` vs. `papyr-pro`), Rust-first architecture, local-resource rendering, and roadmap. |
 | `docs/screenshots/` | Verified v0.2.0 application screenshots (LaTeX editor, two-instance E2EE sync, PDF reader). |

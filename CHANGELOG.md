@@ -87,7 +87,7 @@ A security audit of the relay, the web client and the image before this release 
 
 ### Testing
 
-- End-to-end suites for the self-hosted install (also over HTTPS), for the real desktop app, and a relay load test. The Docker image is built and tested in CI.
+- Added a relay load test and CI checks for the self-hosted Docker image.
 
 ### Project
 

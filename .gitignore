@@ -51,7 +51,7 @@ infra/TODO.md
 # WASM LaTeX engine assets (500+ MB, downloaded on-demand)
 public/compiler/
 
-# Playwright
+# Generated test reports
 playwright-report/
 test-results/
 /target/

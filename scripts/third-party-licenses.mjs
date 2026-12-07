@@ -10,7 +10,7 @@
 //
 // The set of packages is the closure of package.json "dependencies" (and
 // relay/package.json "dependencies") through package-lock.json, so dev-only
-// tooling (vite, vitest, playwright) is not listed. Dependency-free so it
+// tooling (vite and vitest) is not listed. Dependency-free so it
 // runs right after `vite build` in the Docker image.
 //
 //   node scripts/third-party-licenses.mjs [outFile]

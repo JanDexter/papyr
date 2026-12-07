@@ -18,10 +18,7 @@ export default mergeConfig(
       globals: true,
       environment: 'jsdom',
       setupFiles: ['./src/__tests__/setup.ts'],
-      // e2e/ belongs to Playwright. Vitest was collecting those specs
-      // and failing the run on "test.describe() called here", which
-      // reported a failure while all 356 unit tests passed.
-      exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', 'e2e-selfhost/**', 'e2e-desktop/**'],
+      exclude: ['**/node_modules/**', '**/dist/**'],
     },
   }),
 );

@@ -5,8 +5,7 @@
  * even without the real WASM engine binary. Each test exercises the
  * integration boundary between two or more components.
  *
- * TODO: Full end-to-end tests with the real WASM pdfTeX binary will be
- * added once the WASM binary is integrated into the build.
+ * The real pdfTeX binary is exercised by texEngine.real.test.ts.
  *
  * Validates: Requirements 1.5, 3.2, 10.1, 10.2
  * Feature: in-browser-latex-compilation

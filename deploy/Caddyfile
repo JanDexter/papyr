@@ -2,8 +2,7 @@
 # in docker-compose.yml; DOMAIN comes from the environment.
 #
 # Caddy gets and renews a Let's Encrypt certificate for DOMAIN. For
-# DOMAIN=localhost it uses its own local CA instead, which is how the
-# end-to-end run tests HTTPS without a public name.
+# DOMAIN=localhost it uses its own local CA.
 {$DOMAIN} {
 	encode zstd gzip
 
