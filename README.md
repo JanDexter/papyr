@@ -26,7 +26,7 @@
 
 **First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
 
-**Read and take notes right away.** To compile LaTeX on desktop, install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/).
+**Desktop compilation requires a separate TeX installation.** Install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/) and make sure `pdflatex` is on `PATH`. You can read PDFs, take notes, and edit LaTeX as soon as you install Papyr. The standard self-hosted Docker image includes a browser compiler and a [curated TeX package set](docs/browser-latex.md).
 
 [All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
 
@@ -53,6 +53,7 @@
   - [Local AI](#local-ai)
   - [The desktop app](#the-desktop-app): [Desktop releases](#desktop-releases)
 - [Security model](#security-model)
+- [Privacy policy](PRIVACY.md)
 - [Development](#development)
 - [Open Core & Contributing](#open-core--contributing)
 - [Project layout](#project-layout)
@@ -73,7 +74,7 @@
 | **Local AI**: sidebar chat, expanding notes, synthesis over your notes | ✓ | ✓ |
 | **Export** the whole workspace | ✓ | ✓ |
 
-**Everything stays on your devices** unless you share a document. A self-hosted page contacts no one but your own server, and the local AI server if you configure one. Fonts and icons ship with the app.
+**Your workspace stays on your device by default.** Secure links and any AI or hosted services you use have their own data flows. Self-hosted builds serve fonts and icons from the same server as the app. See the [privacy policy](PRIVACY.md).
 
 ---
 
