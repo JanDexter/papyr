@@ -16,6 +16,18 @@
 
 ---
 
+## Download Papyr
+
+| Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
+|---|---|---|
+| [Download installer](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_x64-setup.exe) | [Download DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_universal.dmg) | [AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_amd64.AppImage) · [DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_amd64.deb) |
+
+**First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
+
+**Read and take notes right away.** To compile LaTeX on desktop, install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/).
+
+[All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
+
 ## Contents
 
 - [What Papyr is](#what-papyr-is)
@@ -48,7 +60,7 @@
 
 ## What Papyr is
 
-| Feature | Web (self-hosted) | Desktop (Windows) |
+| Feature | Web (self-hosted) | Desktop |
 |---|---|---|
 | **PDF library**: import, read, page, zoom | ✓ (stored in the browser) | ✓ (stored on disk, SQLite) |
 | **Highlights, notes and citations** from a text selection, BibTeX export | ✓ | ✓ |
@@ -88,7 +100,9 @@ PDFs stay on your machine (OPFS + IndexedDB in the browser; SQLite + disk on des
 
 Pick whichever edition fits your workflow:
 
-1. **Self-hosted web app + Rust relay (Docker, fastest):**
+1. **Desktop app (Windows / macOS / Linux).** [Download Papyr](#download-papyr), then open **Library** to import a PDF or **LaTeX Editor** to start writing.
+
+2. **Self-hosted web app + Rust relay (Docker).**
    ```bash
    docker run -d --name papyr \
      -p 127.0.0.1:8787:8787 \
@@ -98,9 +112,6 @@ Pick whichever edition fits your workflow:
    # Open http://localhost:8787
    ```
    For multi-device LAN/internet access (required by browser Web Crypto for Secure Links), use Docker Compose + Caddy HTTPS (`DOMAIN=papyr.example.org docker compose --profile https up -d`). See [Self-hosting](#self-hosting) below.
-
-2. **Desktop app (Windows / macOS / Linux):**
-   Download the installer for your OS from [Releases](https://github.com/JanDexter/papyr/releases) (`Setup.exe`, `.dmg`, `.AppImage`, or `.deb`). Install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org) if you want native `pdflatex` + SyncTeX compilation.
 
 3. **From source (Rust + Node.js):**
    ```bash

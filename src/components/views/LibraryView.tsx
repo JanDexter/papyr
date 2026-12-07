@@ -3,17 +3,15 @@ import type { MouseEvent } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { matchesQuery } from '../../lib/search';
 import { pickAndImportPdfs } from '../../lib/pickPdfs';
+import { isTauri } from '../../api';
 import type { PdfSelectionInfo } from '../PDFJSViewer';
 
 const PDFJSViewer = React.lazy(() =>
   import('../PDFJSViewer').then(m => ({ default: m.PDFJSViewer }))
 );
 
-const FILTER_TABS = ['All Types', 'PDFs', 'Web Articles', 'Scans'];
-
 export function LibraryView() {
   const { activeDocument, setActiveDocument, documents, importPdf, highlights, collabToken, uploadDocumentBlob, parseDocumentMetadata, searchQuery } = useAppStore();
-  const [filter, setFilter] = useState('All Types');
   const [pdfSelection, setPdfSelection] = useState<PdfSelectionInfo | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [numPages, setNumPages] = useState(1);
@@ -74,14 +72,6 @@ export function LibraryView() {
             <p className="page-subtitle" style={{ fontSize: 16 }}>Upload PDF documents to start building your research library.</p>
           </header>
 
-          {docs.length > 0 && (
-            <div className="filter-tabs">
-              {FILTER_TABS.map(t => (
-                <button key={t} className={`filter-tab ${filter === t ? 'active' : ''}`} onClick={() => setFilter(t)}>{t}</button>
-              ))}
-            </div>
-          )}
-
           {docs.length === 0 ? (
             <div className="empty-state" style={{ paddingTop: 64 }}>
               <span className="material-symbols-outlined" style={{ fontSize: 48, color: 'var(--secondary)' }}>
@@ -93,7 +83,7 @@ export function LibraryView() {
               <div className="empty-state-desc">
                 {documents.length > 0
                   ? `None of your ${documents.length} documents match "${searchQuery}"`
-                  : 'Drop PDFs into the sidebar or click below to add your first source'}
+                  : isTauri ? 'Choose a PDF or drop it into the sidebar.' : 'Choose a PDF to add your first source.'}
               </div>
               <button
                 onClick={openFilePicker}
@@ -125,12 +115,14 @@ export function LibraryView() {
             )}
             <div className="doc-grid">
               {docs.map(doc => (
-                <div key={doc.id} className="doc-card" onClick={() => setActiveDocument(doc as any)}>
+                <div key={doc.id} className="doc-card">
                   <div className="doc-card-type">
                     <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--accent)' }}>picture_as_pdf</span>
                     PDF Document
                   </div>
-                  <h3 className="doc-card-title">{doc.title}</h3>
+                  <h3 className="doc-card-title">
+                    <button className="doc-card-open" onClick={() => setActiveDocument(doc)}>{doc.title}</button>
+                  </h3>
                   <p className="doc-card-desc" style={{ fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.6 }}>
                     {doc.author}
                   </p>
@@ -202,13 +194,13 @@ export function LibraryView() {
           Back to Library
         </button>
         {docs.map(d => (
-          <div key={d.id} className={`doc-card ${activeDocument?.id === d.id ? 'active' : ''}`} style={{ marginBottom: 8, padding: 12 }} onClick={() => setActiveDocument(d as any)}>
-            <div className="doc-card-type" style={{ marginBottom: 4 }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 12, color: 'var(--primary-fixed)' }}>picture_as_pdf</span>
+          <button key={d.id} className={`doc-card reader-doc-card ${activeDocument?.id === d.id ? 'active' : ''}`} aria-current={activeDocument?.id === d.id ? 'true' : undefined} onClick={() => setActiveDocument(d)}>
+            <span className="doc-card-type" style={{ marginBottom: 4 }}>
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 12, color: 'var(--primary-fixed)' }}>picture_as_pdf</span>
               PDF
-            </div>
-            <div style={{ fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--on-surface)', lineHeight: 1.3 }}>{d.title}</div>
-          </div>
+            </span>
+            <span style={{ display: 'block', fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--on-surface)', lineHeight: 1.3 }}>{d.title}</span>
+          </button>
         ))}
       </div>
 

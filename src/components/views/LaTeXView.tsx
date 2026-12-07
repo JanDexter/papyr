@@ -203,7 +203,14 @@ export function LaTeXView() {
 
   const [projectFileList, setProjectFileList] = React.useState<string[]>(['main.tex', 'references.bib']);
   const [activeFile, setActiveFile] = React.useState('main.tex');
-  const [fileTreeOpen, setFileTreeOpen] = React.useState(true);
+  const [fileTreeOpen, setFileTreeOpen] = React.useState(() => window.innerWidth > 1100);
+  useEffect(() => {
+    const compact = window.matchMedia?.('(max-width: 1100px)');
+    if (!compact) return;
+    const onChange = (event: MediaQueryListEvent) => setFileTreeOpen(!event.matches);
+    compact.addEventListener('change', onChange);
+    return () => compact.removeEventListener('change', onChange);
+  }, []);
   const [showLogs, setShowLogs] = React.useState(false);
   const [creatingFile, setCreatingFile] = React.useState(false);
   const [newFileName, setNewFileName] = React.useState('');
@@ -876,7 +883,7 @@ export function LaTeXView() {
 
       {/* File Tree Panel */}
       {fileTreeOpen && (
-        <div style={{ width: fileTreeWidth, background: 'var(--surface-container-lowest)', borderRight: 'var(--ghost-border)', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+        <div id="latex-file-outline" className="latex-file-outline" style={{ width: fileTreeWidth }}>
           <ProjectSwitcher localName={activeTexProject?.name ?? 'Untitled'} />
 
           <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 'var(--ghost-border)' }}>
@@ -957,163 +964,168 @@ export function LaTeXView() {
       {/* Main Area */}
       <div className="latex-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {/* File tabs + Recompile */}
-        <div className="latex-file-tabs" style={{ paddingLeft: fileTreeOpen ? 0 : 8 }}>
+        <div className="latex-editor-header">
           <button
             className="icon-action"
-            onClick={() => setFileTreeOpen(!fileTreeOpen)}
-            style={{ marginRight: 8, color: 'var(--secondary)' }}
+            onClick={() => setFileTreeOpen(open => !open)}
+            aria-label="File outline"
+            aria-expanded={fileTreeOpen}
+            aria-controls={fileTreeOpen ? 'latex-file-outline' : undefined}
+            title={fileTreeOpen ? 'Hide file outline' : 'Show file outline'}
           >
-            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
               {fileTreeOpen ? 'keyboard_double_arrow_left' : 'keyboard_double_arrow_right'}
             </span>
           </button>
 
-          {projectFileList.map(f => (
-            <button
-              key={f}
-              className={`latex-file-tab ${activeFile === f ? 'active' : ''}`}
-              onClick={() => switchFile(f)}
-            >
-              {f}
-            </button>
-          ))}
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-            <PresenceBar awareness={awareness} />
-
-            {/* A self-hosted build has no accounts, so the account-based
-                Share has nothing to talk to (#92). */}
-            {!selfHosted && (
+          <div className="latex-file-tabs">
+            {projectFileList.map(f => (
               <button
-                className="share-btn primary latex-share-btn"
-                onClick={handleShare}
-                disabled={!collabToken || isPublishing}
-                title={collabToken
-                  ? 'Share this document'
-                  : 'Sign in to share this document'}
+                key={f}
+                className={`latex-file-tab ${activeFile === f ? 'active' : ''}`}
+                onClick={() => switchFile(f)}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>person_add</span>
-                {isPublishing ? 'Preparing…' : 'Share'}
+                {f}
               </button>
-            )}
+            ))}
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+              <PresenceBar awareness={awareness} />
 
-            <button
-              className={`share-btn latex-share-btn${selfHosted ? ' primary' : ''}`}
-              onClick={() => setSecureDialogOpen(true)}
-              disabled={!activeTexProject || !!activeSharedProjectId}
-              title={activeSharedProjectId
-                ? 'This document is shared through your account'
-                : 'Share with an end-to-end encrypted link'}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 15 }}>lock</span>
-              Secure link
-            </button>
+              {/* A self-hosted build has no accounts, so the account-based
+                  Share has nothing to talk to (#92). */}
+              {!selfHosted && (
+                <button
+                  className="share-btn primary latex-share-btn"
+                  onClick={handleShare}
+                  disabled={!collabToken || isPublishing}
+                  title={collabToken
+                    ? 'Share this document'
+                    : 'Sign in to share this document'}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>person_add</span>
+                  {isPublishing ? 'Preparing…' : 'Share'}
+                </button>
+              )}
 
-            {secureActive && (
-              <span
-                data-testid="secure-sync-status"
-                title={secureDenied ?? secureSnapshot?.warning ?? 'End-to-end encrypted'}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
-                  borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-                  color: secureSnapshot?.status === 'connected' ? 'var(--tertiary-fixed)' : secureSnapshot?.status === 'connecting' ? 'var(--on-surface-variant)' : 'var(--on-error-container, #fecaca)',
-                  background: 'var(--surface-container-low)',
-                }}
+              <button
+                className={`share-btn latex-share-btn${selfHosted ? ' primary' : ''}`}
+                onClick={() => setSecureDialogOpen(true)}
+                disabled={!activeTexProject || !!activeSharedProjectId}
+                title={activeSharedProjectId
+                  ? 'This document is shared through your account'
+                  : 'Share with an end-to-end encrypted link'}
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>lock</span>
-                {secureDenied ? 'No access · not receiving changes' : (
-                  <>
-                    {secureViewOnly ? 'View only · ' : ''}
-                    {secureSnapshot?.status === 'connected'
-                      ? (secureSnapshot.synced ? 'Synced' : 'Loading…')
-                      : secureSnapshot?.status === 'connecting' || !secureSnapshot ? 'Connecting…' : 'Offline'}
-                  </>
-                )}
-              </span>
-            )}
+                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>lock</span>
+                Secure link
+              </button>
 
-            {/* Part of the room could not be kept on this device (size cap
-                or full storage). Saying "Synced" alone would hide that (#101). */}
-            {secureActive && secureSnapshot?.mirrorWarning && (
-              <span
-                data-testid="secure-mirror-warning"
-                role="alert"
-                title={secureSnapshot.mirrorWarning}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
-                  borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-                  color: 'var(--error, #b3261e)', background: 'var(--surface-container-low)',
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>warning</span>
-                Not all saved here
-              </span>
-            )}
-
-            {collabWorkspaceId && (
-              <span
-                title={`Collaboration: ${collabStatus}`}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px',
-                  borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
-                  color: collabStatus === 'connected' ? 'var(--tertiary)' : collabStatus === 'connecting' ? 'var(--secondary)' : 'var(--error, #b3261e)',
-                  background: 'var(--surface-container-low)',
-                }}
-              >
+              {secureActive && (
                 <span
+                  data-testid="secure-sync-status"
+                  title={secureDenied ?? secureSnapshot?.warning ?? 'End-to-end encrypted'}
                   style={{
-                    width: 6, height: 6, borderRadius: '50%',
-                    background: collabStatus === 'connected' ? 'var(--tertiary)' : collabStatus === 'connecting' ? 'var(--secondary)' : 'var(--error, #b3261e)',
+                    display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
+                    borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
+                    color: secureSnapshot?.status === 'connected' ? 'var(--tertiary-fixed)' : secureSnapshot?.status === 'connecting' ? 'var(--on-surface-variant)' : 'var(--on-error-container, #fecaca)',
+                    background: 'var(--surface-container-low)',
                   }}
-                />
-                {collabStatus === 'connected' ? 'Synced' : collabStatus === 'connecting' ? 'Syncing…' : collabStatus === 'error' ? 'Reconnecting…' : 'Offline'}
-              </span>
-            )}
-            <button
-              className="btn-compile"
-              disabled={recompileDisabled}
-              onClick={handleRecompile}
-              style={{ fontSize: 12, padding: '5px 12px', opacity: recompileDisabled ? 0.6 : 1 }}
-            >
-              <span
-                className="material-symbols-outlined"
-                style={{ fontSize: 14, fontVariationSettings: "'FILL' 1", animation: isCompiling ? 'spin 1s linear infinite' : 'none' }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 13 }}>lock</span>
+                  {secureDenied ? 'No access · not receiving changes' : (
+                    <>
+                      {secureViewOnly ? 'View only · ' : ''}
+                      {secureSnapshot?.status === 'connected'
+                        ? (secureSnapshot.synced ? 'Synced' : 'Loading…')
+                        : secureSnapshot?.status === 'connecting' || !secureSnapshot ? 'Connecting…' : 'Offline'}
+                    </>
+                  )}
+                </span>
+              )}
+
+              {/* Part of the room could not be kept on this device (size cap
+                  or full storage). Saying "Synced" alone would hide that (#101). */}
+              {secureActive && secureSnapshot?.mirrorWarning && (
+                <span
+                  data-testid="secure-mirror-warning"
+                  role="alert"
+                  title={secureSnapshot.mirrorWarning}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', whiteSpace: 'nowrap',
+                    borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
+                    color: 'var(--error, #b3261e)', background: 'var(--surface-container-low)',
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 13 }}>warning</span>
+                  Not all saved here
+                </span>
+              )}
+
+              {collabWorkspaceId && (
+                <span
+                  title={`Collaboration: ${collabStatus}`}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px',
+                    borderRadius: 'var(--r-full)', fontFamily: 'var(--font-label)', fontSize: 11, fontWeight: 600,
+                    color: collabStatus === 'connected' ? 'var(--tertiary)' : collabStatus === 'connecting' ? 'var(--secondary)' : 'var(--error, #b3261e)',
+                    background: 'var(--surface-container-low)',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 6, height: 6, borderRadius: '50%',
+                      background: collabStatus === 'connected' ? 'var(--tertiary)' : collabStatus === 'connecting' ? 'var(--secondary)' : 'var(--error, #b3261e)',
+                    }}
+                  />
+                  {collabStatus === 'connected' ? 'Synced' : collabStatus === 'connecting' ? 'Syncing…' : collabStatus === 'error' ? 'Reconnecting…' : 'Offline'}
+                </span>
+              )}
+              <button
+                className="btn-clean-compile"
+                disabled={cleanDisabled}
+                onClick={handleCleanCompile}
+                title="Discard cached auxiliary files and recompile from scratch"
+                style={{
+                  fontSize: 12, padding: '5px 10px',
+                  opacity: cleanDisabled ? 0.5 : 1,
+                  display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
+                  border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
+                  fontFamily: 'var(--font-label)', color: 'var(--on-surface-variant)',
+                  cursor: cleanDisabled ? 'not-allowed' : 'pointer',
+                  background: 'transparent',
+                }}
               >
-                {isCompiling ? 'sync' : 'play_arrow'}
-              </span>
-              {isCompiling ? 'Compiling…' : 'Recompile'}
-            </button>
-            <button
-              className="btn-clean-compile"
-              disabled={cleanDisabled}
-              onClick={handleCleanCompile}
-              title="Discard cached auxiliary files and recompile from scratch"
-              style={{
-                fontSize: 12, padding: '5px 10px',
-                opacity: cleanDisabled ? 0.5 : 1,
-                display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap',
-                border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
-                fontFamily: 'var(--font-label)', color: 'var(--on-surface-variant)',
-                cursor: cleanDisabled ? 'not-allowed' : 'pointer',
-                background: 'transparent',
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
-                delete_sweep
-              </span>
-              Clean
-            </button>
-            <button
-              onClick={() => setShowLogs(!showLogs)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', whiteSpace: 'nowrap',
-                border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
-                fontFamily: 'var(--font-label)', fontSize: 12, color: showLogs ? 'var(--on-primary-fixed)' : 'var(--on-surface-variant)',
-                cursor: 'pointer', background: showLogs ? 'var(--primary-fixed)' : 'transparent',
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>analytics</span> Logs
-            </button>
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+                  delete_sweep
+                </span>
+                Clean
+              </button>
+              <button
+                onClick={() => setShowLogs(!showLogs)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', whiteSpace: 'nowrap',
+                  border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
+                  fontFamily: 'var(--font-label)', fontSize: 12, color: showLogs ? 'var(--on-primary-fixed)' : 'var(--on-surface-variant)',
+                  cursor: 'pointer', background: showLogs ? 'var(--primary-fixed)' : 'transparent',
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>analytics</span> Logs
+              </button>
+            </div>
           </div>
+          <button
+            className="btn-compile latex-recompile"
+            disabled={recompileDisabled}
+            onClick={handleRecompile}
+          >
+            <span
+              className="material-symbols-outlined"
+              aria-hidden="true"
+              style={{ fontSize: 14, fontVariationSettings: "'FILL' 1", animation: isCompiling ? 'spin 1s linear infinite' : 'none' }}
+            >
+              {isCompiling ? 'sync' : 'play_arrow'}
+            </span>
+            {isCompiling ? 'Compiling…' : 'Recompile'}
+          </button>
         </div>
 
         {/* Formatting toolbar */}

@@ -66,13 +66,13 @@ export function LeftSidebar({ activeView, onNavigate }: Props) {
       {/* PDF drop zone + document list (Library view only) */}
       {activeView === 'library' && (
         <>
-          <div
+          <button
             className={`drop-zone ${dragging ? 'dragging' : ''}`}
             onClick={openFilePicker}
           >
-            <span className="material-symbols-outlined drop-zone-icon">upload_file</span>
-            Drop PDFs here
-          </div>
+            <span className="material-symbols-outlined drop-zone-icon" aria-hidden="true">upload_file</span>
+            {isTauri ? 'Drop PDFs here' : 'Import PDF'}
+          </button>
 
           {documents.length > 0 && (
             <>
@@ -81,17 +81,18 @@ export function LeftSidebar({ activeView, onNavigate }: Props) {
               </div>
               <div style={{ flex: 1, overflowY: 'auto' }}>
                 {documents.map((doc) => (
-                  <div
+                  <button
                     key={doc.id}
                     className={`lib-item ${activeDocument?.id === doc.id ? 'active' : ''}`}
+                    aria-current={activeDocument?.id === doc.id ? 'true' : undefined}
                     onClick={() => setActiveDocument(doc)}
                   >
-                    <span className="material-symbols-outlined lib-item-icon" style={{ fontSize: 16 }}>picture_as_pdf</span>
-                    <div>
-                      <div className="lib-item-title">{doc.title}</div>
-                      <div className="lib-item-meta">{doc.author} · {doc.year}</div>
-                    </div>
-                  </div>
+                    <span className="material-symbols-outlined lib-item-icon" aria-hidden="true">picture_as_pdf</span>
+                    <span>
+                      <span className="lib-item-title">{doc.title}</span>
+                      <span className="lib-item-meta">{doc.author} · {doc.year}</span>
+                    </span>
+                  </button>
                 ))}
               </div>
             </>

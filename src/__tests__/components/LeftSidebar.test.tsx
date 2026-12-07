@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 vi.mock('@tauri-apps/api/core', () => import('../../__mocks__/@tauri-apps/api/core'));
 vi.mock('@tauri-apps/api/webview', () => import('../../__mocks__/@tauri-apps/api/webview'));
 vi.mock('@tauri-apps/plugin-dialog', () => import('../../__mocks__/@tauri-apps/plugin-dialog'));
+vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), isTauri: false }));
 vi.mock('../../collab/workspaceApi', () => ({
   createWorkspace: vi.fn(),
   joinWorkspace: vi.fn(),
@@ -36,13 +37,13 @@ describe('LeftSidebar', () => {
     expect(screen.getByText('LaTeX Editor')).toBeInTheDocument();
   });
 
-  it('should show drop zone when activeView is library', () => {
+  it('offers a keyboard-accessible PDF picker in the web library', () => {
     render(<LeftSidebar activeView="library" onNavigate={() => {}} />);
-    expect(screen.getByText('Drop PDFs here')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import PDF' })).toBeInTheDocument();
   });
 
-  it('should not show drop zone when activeView is not library', () => {
+  it('keeps the PDF picker with the library', () => {
     render(<LeftSidebar activeView="dashboard" onNavigate={() => {}} />);
-    expect(screen.queryByText('Drop PDFs here')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import PDF' })).not.toBeInTheDocument();
   });
 });

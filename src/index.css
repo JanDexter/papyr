@@ -410,6 +410,8 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 /* Library items in sidebar */
 .lib-item {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: flex-start;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-4);
@@ -510,6 +512,12 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 }
 
 .page-hero { margin-bottom: var(--sp-12); }
+
+.dashboard-start { width: 100%; max-width: 860px; margin: 0 auto; }
+.dashboard-start .page-hero { margin-bottom: var(--sp-6); }
+.dashboard-start-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.dashboard-start-actions .btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+.dashboard-start-actions .material-symbols-outlined { font-size: 18px; }
 
 .page-title {
   font-family: var(--font-headline);
@@ -656,27 +664,6 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
    ============================================================ */
 .library-view { flex: 1; padding: var(--sp-10) var(--sp-12); }
 
-.filter-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--outline-variant);
-  margin-bottom: var(--sp-8);
-}
-
-.filter-tab {
-  padding: var(--sp-2) var(--sp-5);
-  font-family: var(--font-label);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--secondary);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  transition: all var(--t-fast);
-}
-
-.filter-tab:hover { color: var(--on-surface); }
-.filter-tab.active { color: var(--accent); border-bottom-color: var(--accent-strong); font-weight: 600; }
-
 .doc-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -684,6 +671,7 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 }
 
 .doc-card {
+  position: relative;
   background: var(--surface-container-lowest);
   border-radius: var(--r-xl);
   padding: var(--sp-6);
@@ -691,6 +679,13 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
   cursor: pointer;
   transition: box-shadow var(--t-med), border-color var(--t-med);
 }
+
+.doc-card-open { color: inherit; font: inherit; text-align: left; }
+.doc-card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-xl); }
+.doc-card-open:focus-visible { outline: none; }
+.doc-card-open:focus-visible::after { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.doc-card-footer button { position: relative; }
+.reader-doc-card { display: block; width: 100%; margin-bottom: 8px; padding: 12px; text-align: left; }
 
 .doc-card:hover { box-shadow: var(--shadow-md); border-color: rgba(96,165,250,0.45); }
 
@@ -1083,6 +1078,7 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
    LATEX EDITOR VIEW
    ============================================================ */
 .latex-view {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1094,21 +1090,40 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
   overflow: hidden;
 }
 
-.latex-file-tabs {
+.latex-file-outline {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--surface-container-lowest);
+  border-right: var(--ghost-border);
+}
+
+.latex-editor-header {
   display: flex;
   align-items: center;
-  padding: 0 var(--sp-3);
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
   background: var(--surface-container-lowest);
   border-bottom: var(--ghost-border);
+  min-height: 40px;
+  flex-shrink: 0;
+}
+
+.latex-editor-header > .icon-action { flex-shrink: 0; }
+.latex-editor-header .latex-recompile { padding: 5px 10px; }
+
+.latex-file-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
   gap: 4px;
-  height: 40px;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-  flex-shrink: 0;
+  scrollbar-width: thin;
 }
-.latex-file-tabs::-webkit-scrollbar { display: none; }
+
+.latex-file-tabs :focus-visible { outline-offset: -2px; }
 
 .latex-file-tab {
   padding: 5px 10px;
@@ -2016,6 +2031,17 @@ body.is-resizing-row { cursor: row-resize; }
   .doc-grid { grid-template-columns: 1fr; }
   .status-bar { font-size: 10px; padding: 0 var(--sp-3); gap: var(--sp-2); }
   .status-bar-right { gap: var(--sp-2); }
+}
+
+@media (max-width: 560px) {
+  .latex-file-outline {
+    position: absolute;
+    inset: 40px auto 0 0;
+    z-index: 4;
+    max-width: 90%;
+    box-shadow: var(--shadow-md);
+  }
+  .latex-file-outline + .resizer { display: none; }
 }
 
 /* The LaTeX view is a three-pane layout (file tree | editor | preview) and

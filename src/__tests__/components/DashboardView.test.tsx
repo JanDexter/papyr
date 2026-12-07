@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('@tauri-apps/api/core', () => import('../../__mocks__/@tauri-apps/api/core'));
 vi.mock('@tauri-apps/api/webview', () => import('../../__mocks__/@tauri-apps/api/webview'));
@@ -19,20 +20,29 @@ describe('DashboardView', () => {
       documents: [],
       notes: [],
       citations: [],
+      isLoading: false,
+      texProjects: [],
+      activeTexProject: null,
       synthesis: null,
       isSynthesizing: false,
       synthesisError: null,
     });
   });
 
-  it('should render without crashing', () => {
+  it('offers two ways to start in a new workspace', () => {
     render(<DashboardView />);
-    expect(screen.getByText('Daily Synthesis')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your research workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import a PDF' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open a sample project' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Generate Synthesis' })).not.toBeInTheDocument();
   });
 
-  it('should show empty state message when no documents or notes', () => {
-    render(<DashboardView />);
-    expect(screen.getByText(/Upload documents and begin note-taking/)).toBeInTheDocument();
+  it('opens the existing editor when there is already a project', async () => {
+    const onNavigate = vi.fn();
+    useAppStore.setState({ texProjects: [{ id: 'project', name: 'Thesis', rootFile: 'main.tex', bibFile: 'references.bib', createdAt: '' }] });
+    render(<DashboardView onNavigate={onNavigate} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open LaTeX editor' }));
+    expect(onNavigate).toHaveBeenCalledWith('latex');
   });
 
   it('should show document/note/citation counts when data exists', () => {
@@ -46,6 +56,7 @@ describe('DashboardView', () => {
   });
 
   it('should disable Generate Synthesis button when fewer than 5 notes', () => {
+    useAppStore.setState({ notes: [{ id: 'n-1', highlightId: '', docId: '', content: 'A note', aiGenerated: false, sourceText: '', createdAt: '' }] });
     render(<DashboardView />);
     const btn = screen.getByRole('button', { name: /Generate Synthesis/i });
     expect(btn).toBeDisabled();

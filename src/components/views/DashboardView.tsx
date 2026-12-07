@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { MIN_NOTES_FOR_SYNTHESIS, useAppStore } from '../../store/useAppStore';
+import { pickAndImportPdfs } from '../../lib/pickPdfs';
 import type { AppView } from '../../App';
 
 interface Props {
@@ -41,7 +42,10 @@ export function DashboardView({ onNavigate }: Props) {
   const {
     notes, documents, citations,
     synthesis, isSynthesizing, synthesisError, generateSynthesis,
+    importPdf, isLoading, texProjects, createTexProject, setActiveTexProject,
   } = useAppStore();
+  const [openingSample, setOpeningSample] = useState(false);
+  const [sampleError, setSampleError] = useState(false);
 
   const parsed = useMemo(
     () => (synthesis ? parseSynthesis(synthesis.content) : null),
@@ -50,6 +54,53 @@ export function DashboardView({ onNavigate }: Props) {
 
   const enoughNotes = notes.length >= MIN_NOTES_FOR_SYNTHESIS;
   const stale = synthesis != null && synthesis.noteCount !== notes.length;
+  const empty = documents.length === 0 && notes.length === 0 && citations.length === 0;
+
+  const openEditor = async () => {
+    if (texProjects.length > 0) {
+      onNavigate?.('latex');
+      return;
+    }
+    setOpeningSample(true);
+    setSampleError(false);
+    try {
+      const sample = await createTexProject('Sample paper');
+      setActiveTexProject(sample);
+      onNavigate?.('latex');
+    } catch (error) {
+      console.error('Could not open sample project:', error);
+      setSampleError(true);
+    } finally {
+      setOpeningSample(false);
+    }
+  };
+
+  if (empty) {
+    return (
+      <div className="canvas-content">
+        <div className="dashboard-view dashboard-start">
+          <header className="page-hero">
+            <h1 className="page-title">Your research workspace</h1>
+            <p className="page-subtitle">Read a paper, capture a note, or start writing in LaTeX.</p>
+          </header>
+          <div className="dashboard-start-actions">
+            <button className="btn btn-primary" disabled={isLoading} onClick={() => {
+              void pickAndImportPdfs(importPdf);
+              onNavigate?.('library');
+            }}>
+              <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
+              Import a PDF
+            </button>
+            <button className="btn btn-ghost" onClick={openEditor} disabled={isLoading || openingSample}>
+              <span className="material-symbols-outlined" aria-hidden="true">description</span>
+              {openingSample ? 'Opening…' : texProjects.length > 0 ? 'Open LaTeX editor' : 'Open a sample project'}
+            </button>
+          </div>
+          {sampleError && <p role="alert">Couldn’t open the sample project. Please try again.</p>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="canvas-content">
@@ -59,9 +110,7 @@ export function DashboardView({ onNavigate }: Props) {
         <header className="page-hero">
           <h1 className="page-title">Daily Synthesis</h1>
           <p className="page-subtitle">
-            {documents.length === 0 && notes.length === 0
-              ? 'Upload documents and begin note-taking to generate intellectual threads and AI-driven cross-references.'
-              : `${documents.length} document${documents.length === 1 ? '' : 's'} · ${notes.length} note${notes.length === 1 ? '' : 's'} · ${citations.length} citation${citations.length === 1 ? '' : 's'}`}
+            {`${documents.length} document${documents.length === 1 ? '' : 's'} · ${notes.length} note${notes.length === 1 ? '' : 's'} · ${citations.length} citation${citations.length === 1 ? '' : 's'}`}
           </p>
         </header>
 
