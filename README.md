@@ -14,11 +14,17 @@
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
 
+<p align="center">
+  <a href="https://papyr.jandexter.me"><strong>papyr.jandexter.me</strong></a> · <a href="#download-papyr">Download</a> · <a href="#quick-setup--how-to-guide">Setup Guide</a> · <a href="#self-hosting">Self-Hosting</a>
+</p>
+
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I5D22BZXBY)
 
 ---
 
 ## Download Papyr
+
+For the easiest download and step-by-step setup experience, visit **[papyr.jandexter.me](https://papyr.jandexter.me)**, or grab the `v0.2.0` installers directly below:
 
 | Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
 |---|---|---|
@@ -26,9 +32,9 @@
 
 **First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
 
-**Desktop compilation requires a separate TeX installation.** Install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/) and make sure `pdflatex` is on `PATH`. You can read PDFs, take notes, and edit LaTeX as soon as you install Papyr. The standard self-hosted Docker image includes a browser compiler and a [curated TeX package set](docs/browser-latex.md).
+**Desktop builds from this source include pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included [TeX packages](docs/browser-latex.md). The v0.2.0 downloads above still require [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/) with `pdflatex` on `PATH`.
 
-[All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
+[papyr.jandexter.me](https://papyr.jandexter.me) · [All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
 
 ## Contents
 
@@ -69,7 +75,7 @@
 | **Highlights, notes and citations** from a text selection, BibTeX export | ✓ | ✓ |
 | **Notes view, global search, knowledge graph** | ✓ | ✓ |
 | **LaTeX editor**: CodeMirror, multi-file projects | ✓ | ✓ |
-| **Compile LaTeX to PDF**, with a live preview | ✓ (pdfLaTeX and BibTeX in the browser, from TeX files your server provides; [limits](#status)) | ✓ (your local `pdflatex`) |
+| **Compile LaTeX to PDF**, with a live preview | ✓ (pdfLaTeX and BibTeX in the browser, from TeX files your server provides; [limits](#status)) | ✓ (bundled pdfLaTeX and BibTeX or an installed `pdflatex`) |
 | **Secure links**: end-to-end encrypted co-editing of LaTeX projects | ✓ | ✓ |
 | **Local AI**: sidebar chat, expanding notes, synthesis over your notes | ✓ | ✓ |
 | **Export** the whole workspace | ✓ | ✓ |
@@ -81,7 +87,7 @@
 ## Screenshots
 
 ### Multi-File LaTeX Editor & In-Browser pdfLaTeX / BibTeX Compilation
-Compiles multi-file LaTeX projects and BibTeX references directly in the browser (WebAssembly) or natively via `pdflatex -synctex=-1` on desktop — with zero server-side rendering.
+Compiles multi-file LaTeX projects and BibTeX references on your device. The web and desktop apps share a pdfLaTeX and BibTeX engine. Desktop also supports an installed `pdflatex` for a wider package selection and SyncTeX.
 
 ![Papyr LaTeX Editor with in-browser pdfLaTeX and BibTeX live preview](docs/screenshots/latex-editor.png)
 
@@ -188,7 +194,7 @@ What is tested on every change (CI) or before each release:
 
 Known limits:
 
-- **Compiling in the browser uses a fixed subset of TeX Live** ([details](docs/browser-latex.md)): pdfLaTeX and BibTeX, 232 packages chosen for articles and theses. A package outside them fails with a message saying so; you can add its files to the project. There is no Biber (a project using biblatex's default backend is refused with the way out: `backend=bibtex`, natbib, or the desktop app), no XeTeX or LuaTeX (so no `fontspec`), and no shell escape (so no `minted`). The first compile downloads the engine and LaTeX format (3.7 MB compressed, once); after that the browser keeps them. The image is about 170 MB larger for the TeX files; build with `--build-arg TEXLIVE=0` to leave them out, and the app then says its server provides no compiler.
+- **The bundled compiler uses a fixed subset of TeX Live** ([details](docs/browser-latex.md)): pdfLaTeX and BibTeX with 232 packages chosen for articles and theses. You can add package files to your project or use an installed desktop TeX distribution for extra packages, Biber and SyncTeX. The bundled engine also has no XeTeX, LuaTeX or shell escape. Desktop includes the compiler files in the installer. On the web, the browser downloads files from your server and caches them. Build the Docker image with `--build-arg TEXLIVE=0` to omit its compiler files.
 - **Only LaTeX projects are shared.** PDFs, highlights and notes stay on each device.
 - **The web app stores your workspace in the browser** (IndexedDB + Origin Private File System). A joined secure-link project is copied there up to a share of the browser's free storage: at least 50 MB when that much is free, at most 256 MB and 1000 files. Past that, the editor says which files are not kept on this device; they stay in the shared project. Papyr asks the browser to keep its storage persistent. If the browser declines, it may clear the data under disk pressure, so export a copy or use the desktop app for work you cannot lose.
 - **Desktop installers are not OS code-signed yet**, so Windows SmartScreen and macOS Gatekeeper warn on first run. Auto-updates are signed with Tauri's Ed25519 updater key and activate automatically on stable (non-pre-release) releases.
@@ -526,7 +532,7 @@ On Windows, installing an update closes Papyr and runs the new installer. On mac
 
 #### Using the desktop app
 
-- **Compiling** uses your own TeX installation: install [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org) so `pdflatex` is on `PATH`. Compiles run with `-no-shell-escape`, so a collaborator's file cannot run programs on your machine.
+- **Compiling** uses the bundled desktop compiler or your installed `pdflatex`. Papyr disables shell escape for both.
 - **Sharing:** in **Settings → Secure links**, set the relay to your server, `wss://papyr.example.org`. Desktop and browser users can edit the same document.
 - **Data** lives in `%APPDATA%\com.papyr.app` (Windows), `~/Library/Application Support/com.papyr.app` (macOS) or `~/.local/share/com.papyr.app` (Linux).
 
@@ -562,12 +568,12 @@ The full threat model and wire format are in [`docs/self-hosting.md`](docs/self-
 
 ## Development
 
-Requirements: **Node.js 20** (CI uses it; the unit tests need it), **Rust** (pinned by `rust-toolchain.toml`), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for the desktop app.
+Requirements: **Node.js 20** (CI uses it; the unit tests need it), **Rust** (pinned by `rust-toolchain.toml`), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for the desktop app. Desktop builds also need `tar` with .tar.xz support to prepare the bundled compiler.
 
 ```bash
 npm ci
 npm run dev                      # the Open Core web app on http://localhost:1420 (no sign-in gate)
-npm run tauri dev                # desktop app (needs pdflatex on PATH to compile)
+npm run tauri dev                # desktop app, stages the bundled compiler on first run
 npm run relay                    # a relay on :8787 for local secure-link testing
 # For hosted/enterprise sign-in builds only: VITE_EDITION=hosted npm run dev
 ```
