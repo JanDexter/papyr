@@ -46,8 +46,7 @@ export function PreviewPlaceholder({
     return (
       <Frame icon="error" tone="error">
         <h3>The compiler is not available</h3>
-        <p>{engine.message || 'The in-browser TeX engine could not be started.'}</p>
-        <p>The desktop app compiles with the TeX installation on your machine.</p>
+        <p>{engine.message || 'The bundled TeX engine could not be started.'}</p>
       </Frame>
     );
   }
@@ -56,7 +55,7 @@ export function PreviewPlaceholder({
     return (
       <Frame icon="progress_activity" spin>
         <h3>Starting the compiler…</h3>
-        <p>{engine.progress || 'The first start downloads the TeX engine, which can take a moment.'}</p>
+        <p>{engine.progress || 'Loading the TeX engine…'}</p>
       </Frame>
     );
   }

@@ -78,6 +78,7 @@ function commandsInvoked(): string[] {
 
 beforeEach(() => {
   __clearMockResponses();
+  __setMockResponse('native_pdflatex_available', true);
   invoke.mockClear();
   __setMockResponse('list_tex_files', ['main.tex', 'references.bib']);
   __setMockResponse('read_tex_file', '\\documentclass{article}\\begin{document}x\\end{document}');
@@ -102,6 +103,7 @@ beforeEach(() => {
     texProjects: [PROJECT_A, PROJECT_B],
     activeTexProject: PROJECT_A,
     useNativePdflatex: true,
+    nativePdflatexAvailable: null,
     isCompiling: false,
     compileErrors: [],
     rawCompileLog: '',

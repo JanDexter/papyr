@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.0-blue?style=flat-square" alt="version 0.2.0">
+  <img src="https://img.shields.io/badge/version-0.2.1-blue?style=flat-square" alt="version 0.2.1">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="AGPL-3.0">
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
@@ -30,15 +30,15 @@
 
 ## Download Papyr
 
-For the easiest download and step-by-step setup experience, visit **[papyr.jandexter.me](https://papyr.jandexter.me)**, or grab the `v0.2.0` installers directly below:
+For step-by-step setup, see [papyr.jandexter.me](https://papyr.jandexter.me). The v0.2.1 installers are also available on GitHub.
 
 | Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
 |---|---|---|
-| [Download installer](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_x64-setup.exe) | [Download DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_universal.dmg) | [AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_amd64.AppImage) · [DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.0/Papyr_0.2.0_amd64.deb) |
+| [Download installer](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_x64-setup.exe) | [Download DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_universal.dmg) | [AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_amd64.AppImage) · [DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_amd64.deb) |
 
 **First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
 
-**Desktop builds from this source include pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included [TeX packages](docs/browser-latex.md). The v0.2.0 downloads above still require [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/) with `pdflatex` on `PATH`.
+**Papyr includes pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included TeX Live packages. [Compiler and supported packages](docs/browser-latex.md)
 
 [papyr.jandexter.me](https://papyr.jandexter.me) · [All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
 

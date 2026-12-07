@@ -1,7 +1,7 @@
 # Compiling LaTeX in the browser
 
-The web build compiles LaTeX with a real TeX engine that runs in the visitor's
-browser and is served by the Papyr install itself (#35). This page records
+The web and desktop builds share a bundled TeX engine. It runs locally in
+the browser or desktop WebView. This page records
 which engine was chosen, why, what it measured, and where it stops.
 
 ## The engine
@@ -55,10 +55,10 @@ demand would have meant building that tree ourselves anyway.
   `texlive/manifest.json` carries a version that changes whenever the lock or
   the patch does, and `LICENSES.txt` lists what is in the tree.
 
-The browser side: `compilation.worker.ts` (a module worker, which keeps the
-main-thread protocol, the log parser and the offline cache) starts the engine
-in a nested classic worker, because the engine downloads TeX files with
-synchronous requests. `texEngine.ts` runs the compile sequence.
+The app starts SwiftLaTeX in a classic worker so it can load TeX files with
+synchronous requests. It starts that worker from the window so WebView2 can
+serve the app's bundled assets. The module worker in `compilation.worker.ts`
+handles the log parser, offline cache and compile sequence in `texEngine.ts`.
 
 ## The compile sequence
 
@@ -103,11 +103,11 @@ engine itself runs in a separate worker.
 * **A fixed subset of TeX Live.** A package outside the 232 fails with
   "File `x.sty' not found" and a note that the browser has only what the
   server provides. Adding a file to the project works.
-* **pdfTeX only.** No XeTeX or LuaTeX, so `fontspec` and `unicode-math`
-  documents need the desktop app.
+* **pdfTeX only.** XeTeX and LuaTeX documents, including those using
+  `fontspec` or `unicode-math`, need a different engine.
 * **No Biber.** `biblatex` defaults to Biber, which has no WebAssembly build.
   A project that would need it is refused with the reason and the way out
-  (`backend=bibtex`, `natbib`, or the desktop app), not compiled into a PDF
+  (`backend=bibtex`, `natbib`, or installed desktop pdfLaTeX and Biber), not compiled into a PDF
   with missing citations.
 * **No SyncTeX output in SwiftLaTeX `v20022022`.** The pinned WebAssembly binary omits `\synctex`, so forward/inverse SyncTeX jump stays disabled in the browser until an upstream WASM rebuild includes it (native desktop `pdflatex -synctex=-1` produces `.synctex` files and supports interactive SyncTeX jumps).
 * **No shell escape**, so `minted` and `\write18` do not work. No `makeindex`,
@@ -117,8 +117,9 @@ engine itself runs in a separate worker.
   packages are current. A package that needs a primitive newer than that
   reports its own error. Documents with tikz, pgfplots, natbib, biblatex with
   BibTeX, beamer, IEEEtran with Times and siunitx compiled in testing.
-* **Desktop** keeps native `pdflatex` as its default. The desktop app does not
-  ship this tree.
+* **Desktop** ships the engine and TeX tree inside the app. **Automatic**
+  uses installed `pdflatex` when available and falls back to the bundled
+  engine. Select **Bundled** under **Settings → Compiler** to use it directly.
 
 ## Rebuilding and checking
 
@@ -128,7 +129,9 @@ node scripts/fetch-texlive.mjs --out dist/texlive
 node scripts/fetch-texlive.mjs --update-lock   # re-resolve packages, rewrite the lock
 ```
 
-Needs `tar` and `xz` on `PATH`. The Dockerfile does this in its own stage.
+Needs `tar` with .tar.xz support and, for `--update-lock`, `xz`. The Dockerfile
+does this in its own stage. `npm run tauri build` stages the engine and notices
+in `dist-desktop` before Tauri packages the app.
 Downloads are cached in `.texlive-cache/` (or `TEXLIVE_CACHE`).
 `texEngine.real.test.ts` runs real documents through the real engine under
 Node when a tree is found (`PAPYR_TEXLIVE_DIR`, `public/texlive` or

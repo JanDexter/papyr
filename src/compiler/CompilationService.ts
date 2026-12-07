@@ -19,6 +19,7 @@ import type {
 } from './types';
 import type { CompileResult } from '../api/types';
 import { useAppStore } from '../store/useAppStore';
+import type { EngineReply } from './texEngine';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -57,7 +58,7 @@ const DEFAULT_CONFIG: CompilationServiceConfig = {
  */
 export async function computeContentHash(request: CompileRequest): Promise<string> {
   const encoder = new TextEncoder();
-  const parts: Uint8Array[] = [];
+  const parts = [encoder.encode(request.rootFile)];
 
   // Sort keys for deterministic hashing
   const sortedFiles = [...request.files.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -101,6 +102,7 @@ export class CompilationServiceImpl implements ICompilationService {
   private _state: EngineState = 'unloaded';
   private config: CompilationServiceConfig;
   private worker: Worker | null = null;
+  private engine: { worker: Worker; port: MessagePort } | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private currentBlobUrl: string | null = null;
   private lastContentHash: string | null = null;
@@ -188,7 +190,8 @@ export class CompilationServiceImpl implements ICompilationService {
     if (
       contentHash === this.lastContentHash &&
       request.projectId === this.lastProjectId &&
-      store.compiledPdfBlobUrl
+      this.currentBlobUrl !== null &&
+      store.compiledPdfBlobUrl === this.currentBlobUrl
     ) {
       // Content unchanged — return existing result
       return {
@@ -218,14 +221,12 @@ export class CompilationServiceImpl implements ICompilationService {
         // Update store
         store.setCompiledPdf(blobUrl, request.projectId, contentHash);
         store.setCompiledSynctex?.(result.synctex ?? null, request.projectId);
+        this.lastContentHash = contentHash;
+        this.lastProjectId = request.projectId;
       }
 
       // Store the raw log output for the log panel
       store.setRawCompileLog(result.log || '');
-
-      // Update tracking state
-      this.lastContentHash = contentHash;
-      this.lastProjectId = request.projectId;
 
       this.setState('ready');
       this.resetIdleTimer();
@@ -308,13 +309,51 @@ export class CompilationServiceImpl implements ICompilationService {
       this.setError('Worker message deserialization failed');
     };
 
+    worker.addEventListener('message', (event: MessageEvent<WorkerOutMessage>) => {
+      if (this.worker !== worker) return;
+      if (event.data.type === 'engine:start') this.startEngine(event.data.port);
+      if (event.data.type === 'engine:stop') this.stopEngine();
+    });
     return worker;
+  }
+
+  private startEngine(port: MessagePort): void {
+    this.stopEngine();
+    const fail = (error: string) => {
+      port.postMessage({ result: 'failed', cmd: 'engine:error', error } satisfies EngineReply);
+      this.stopEngine();
+    };
+    try {
+      // Load the engine from the window so WebView2 routes its asset requests.
+      const treeUrl = new URL(TEX_TREE_PATH, document.baseURI);
+      const worker = new Worker(new URL('engine/swiftlatexpdftex.js', treeUrl));
+      this.engine = { worker, port };
+      worker.onmessage = (event: MessageEvent<EngineReply>) => {
+        const pdf = event.data.pdf;
+        port.postMessage(event.data, pdf instanceof ArrayBuffer ? [pdf] : []);
+      };
+      worker.onerror = event => {
+        event.preventDefault();
+        fail(event.message || 'Its script or WebAssembly could not be loaded.');
+      };
+      port.onmessage = event => worker.postMessage(event.data);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+      port.close();
+    }
+  }
+
+  private stopEngine(): void {
+    this.engine?.worker.terminate();
+    this.engine?.port.close();
+    this.engine = null;
   }
 
   /**
    * Terminate the current worker and null out the reference.
    */
   private terminateWorker(): void {
+    this.stopEngine();
     if (this.worker) {
       try {
         const msg: WorkerInMessage = { type: 'terminate' };

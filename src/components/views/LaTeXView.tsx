@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import * as Y from 'yjs';
-import { isTauri, resolveCompileBackend } from '../../api';
+import { isTauri, probeNativePdflatex, resolveCompileBackend } from '../../api';
 import { Awareness } from 'y-protocols/awareness';
 import { yCollab } from 'y-codemirror.next';
 import { guardRemoteAwareness } from '../../p2p/peerIdentity';
@@ -122,7 +122,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     compiledPdfPath,
     compiledPdfBlobUrl, compiledPdfProjectId, compiledCitationReferences,
     citations, documents, highlights,
-    engineState, engineError, engineProgress, useNativePdflatex,
+    engineState, engineError, engineProgress, useNativePdflatex, nativePdflatexAvailable,
     centerMode, setCenterMode,
     editorWidth, setEditorWidth,
     fileTreeWidth, setFileTreeWidth,
@@ -135,15 +135,11 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     ensureServerProject, isPublishing,
   } = useAppStore();
 
-  // Which engine a compile goes to, decided in one place (#82). The
-  // in-browser engine's lifecycle (init on mount, its status indicator,
-  // every `engineState` gate below) only applies when it is the backend in
-  // use. On desktop with native pdflatex it is not, and it never loads
-  // (#35), so gating on it disabled a compile that works.
-  const wasmActive = resolveCompileBackend(isTauri, useNativePdflatex) === 'wasm';
-  const recompileDisabled = isCompiling
+  const compileBackend = resolveCompileBackend(isTauri, useNativePdflatex, nativePdflatexAvailable);
+  const wasmActive = compileBackend === 'wasm';
+  const recompileDisabled = isCompiling || compileBackend === null
     || (wasmActive && engineState !== 'ready' && engineState !== 'unloaded');
-  const cleanDisabled = isCompiling
+  const cleanDisabled = isCompiling || compileBackend === null
     || (wasmActive && (engineState === 'loading' || engineState === 'unloaded'));
 
   const shareableProjectId = activeSharedProjectId;
@@ -179,8 +175,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   const [initialFileBackend, setInitialFileBackend] = React.useState<typeof files>(null);
   useEffect(() => { filesRef.current = files; }, [files]);
 
-  // The desktop build produces a real PDF file path; the browser WASM compile
-  // produces a blob URL. Offer the download action when either is available.
+  // The system compiler produces a file path. The bundled compiler produces a blob URL.
   // The store holds one compiled PDF, for whichever project was built last,
   // so it only counts when that is the project on screen: otherwise the
   // button opened another document's PDF (#83).
@@ -209,8 +204,6 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   const canOpenPdf = pdfIsForActiveProject
     && ((!!compiledPdfPath && isTauri) || !!compiledPdfBlobUrl);
 
-  // compile_latex returns the real path to main.pdf on desktop; in the browser
-  // a blob URL is available after a successful WASM compilation.
   const handleDownloadPdf = useCallback(async () => {
     const state = useAppStore.getState();
     try {
@@ -332,17 +325,17 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     }
   }, [isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-initialize the WASM compilation engine in the background on mount.
-  // The service updates engineState in the Zustand store, which drives the
-  // EngineStatusIndicator UI. Errors are handled by the service internally.
-  // Only when that engine is the active backend: on desktop with native
-  // pdflatex, starting it produced a guaranteed failure and a toolbar error
-  // about an engine the app was not going to use (#82).
+  useEffect(() => {
+    if (compileBackend === null) void probeNativePdflatex();
+  }, [compileBackend]);
+
+  // Start the bundled engine only when it is the selected backend.
   useEffect(() => {
     if (!wasmActive) return;
-    getCompilationService().initialize().catch(() => {
-      // Error state is handled by the service via the store
-    });
+    const service = getCompilationService();
+    if (service.state === 'unloaded' || service.state === 'error') {
+      void service.initialize();
+    }
   }, [wasmActive]);
 
   // When the open project changes, load its file list + initial content.
@@ -564,9 +557,12 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     // set only after the save below, so until that resolved the button was
     // still enabled and a second click ran a second pdflatex over the first.
     if (store.isCompiling) return;
-    const native = resolveCompileBackend(isTauri, store.useNativePdflatex) === 'native';
+    const compiler = resolveCompileBackend(isTauri, store.useNativePdflatex, store.nativePdflatexAvailable);
+    if (compiler === null) return;
+    const native = compiler === 'native';
     store.setIsCompiling(true);
     store.setCompileErrors([]);
+    if (native) store.setRawCompileLog('');
 
     const content = viewRef.current?.state.doc.toString() ?? '';
     const backend = filesRef.current;
@@ -588,12 +584,12 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
           await getCompilationService().cleanCompile(project.id);
         }
       }
-      const result = await api.compileLatex(project.id);
+      const result = await api.compileLatex(project.id, compiler);
       errors = result.errors;
       // Warnings come back in the same list and are not a failed compile
       // (#83): a document that still has an undefined reference has a PDF.
       if (!errors.some(e => e.type === 'error')) {
-        store.setCompiledPdfPath(result.pdfPath);
+        store.setCompiledPdfPath(native ? result.pdfPath : null);
         store.setCompiledContentText(content);
         // The in-browser engine publishes its own blob URL. A native
         // compile only returns a path, so load the bytes into the store for

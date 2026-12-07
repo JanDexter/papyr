@@ -55,6 +55,8 @@ export type WorkerInMessage =
 
 /** Messages sent from the compilation Worker back to the main thread. */
 export type WorkerOutMessage =
+  | { type: 'engine:start'; port: MessagePort }
+  | { type: 'engine:stop' }
   | { type: 'init:progress'; stage: string }
   | { type: 'init:ready' }
   | { type: 'init:error'; error: string }

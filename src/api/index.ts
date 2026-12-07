@@ -17,5 +17,6 @@ export const api: PapyrApi = isTauri ? tauriApi : webApi;
 
 export type { PapyrApi } from './PapyrApi';
 export { resolveCompileBackend } from './compileBackend';
+export { probeNativePdflatex } from './tauri';
 export type { CompileBackend } from './compileBackend';
 export * from './types';

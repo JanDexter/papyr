@@ -1,16 +1,15 @@
 Source code offered by this Papyr install
 =========================================
 
-Papyr is free software. This directory holds the Corresponding Source for
-what this image conveys. Every archive below is served from this server.
+Papyr is free software. The archives below document and provide the
+Corresponding Source for the bundled TeX engine.
 
-papyr-source.tar.gz
-    The source of Papyr itself (AGPL-3.0-only): the web app, the relay, and
-    the scripts and Dockerfile this image was built with. It is the build
-    context of the image, taken before anything was built. It includes
-    scripts/fetch-texlive.mjs, scripts/texlive/ (the pinned list of TeX Live
-    packages, the engine patch and the licence texts) and the Dockerfile, so
-    the TeX files in /texlive/ can be rebuilt from it.
+The Docker image also provides papyr-source.tar.gz, its build context and
+the source of Papyr itself (AGPL-3.0-only). For desktop releases, download
+Papyr's source archive from the matching release at
+https://github.com/JanDexter/papyr/releases. Both include the build script
+scripts/fetch-texlive.mjs and scripts/texlive/ (the pinned list of TeX Live
+packages, the engine patch and the licence texts).
 
 swiftlatex-v20022022-source.tar.gz
     The source of the TeX engine in /texlive/engine/ (AGPL-3.0): SwiftLaTeX
@@ -28,19 +27,18 @@ swiftlatex-v20022022-source.tar.gz
 
 papyr-engine-patch.tar.gz
     How Papyr changed the engine's JavaScript file: the file as SwiftLaTeX
-    released it (swiftlatexpdftex.js.upstream), the file as this server
-    serves it (swiftlatexpdftex.js), and patch-engine.mjs, the script that
+    released it (swiftlatexpdftex.js.upstream), the bundled file
+    (swiftlatexpdftex.js), and patch-engine.mjs, the script that
     turns one into the other. The change replaces SwiftLaTeX's lookup of TeX
-    files on a third-party web service with lookups on this server, and adds
+    files on a third-party web service with lookups in this install, and adds
     commands for the compile worker. Nothing else is touched.
 
 The TeX files themselves (/texlive/pdftex/) are TeX Live 2025 files, each
 under its own free licence, listed with the licence texts in
-/THIRD_PARTY_LICENSES.txt. Their source is the files themselves (TeX
+THIRD_PARTY_LICENSES.txt. Their source is the files themselves (TeX
 macros, fonts in Type 1 form and font metrics), and the exact archives are
-named and SHA-256-pinned in scripts/texlive/texlive-lock.json inside
-papyr-source.tar.gz. None of them is modified. Files Papyr generates, and
-which are not TeX Live's, are listed in /THIRD_PARTY_LICENSES.txt.
+named and SHA-256-pinned in scripts/texlive/texlive-lock.json.
+Files Papyr generates are listed in THIRD_PARTY_LICENSES.txt.
 
-Licence of Papyr: /LICENSE.txt. Notices of everything else:
-/THIRD_PARTY_LICENSES.txt.
+Licence of Papyr: LICENSE.txt. Notices of everything else:
+THIRD_PARTY_LICENSES.txt.

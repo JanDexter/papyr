@@ -1,7 +1,7 @@
 {
   "name": "papyr-app",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
@@ -11,6 +11,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:web": "tsc && vite build",
+    "build:desktop": "tsc && vite build --outDir dist-desktop && node scripts/fetch-texlive.mjs --out dist-desktop/texlive --source-out dist-desktop/source && node scripts/third-party-licenses.mjs dist-desktop/THIRD_PARTY_LICENSES.txt && node -e \"require('node:fs').copyFileSync('LICENSE', 'dist-desktop/LICENSE.txt')\"",
+    "dev:desktop": "node scripts/fetch-texlive.mjs && vite",
     "preview": "vite preview",
     "relay": "cargo run --release --bin papyr-relay",
     "relay:node": "node relay/server.mjs",

@@ -158,9 +158,9 @@ export async function compileWithEngine(
     // anyway would produce a PDF whose citations are all missing, which
     // looks like a broken bibliography rather than a missing tool.
     return failure(
-      'biblatex needs Biber, which the browser engine does not have. '
+      'This project uses biblatex with Biber. The bundled compiler supports BibTeX. '
       + 'Load it with \\usepackage[backend=bibtex]{biblatex}, use natbib or '
-      + '\\bibliography{...} with BibTeX, or compile in the desktop app.',
+      + '\\bibliography{...} with BibTeX. To use Biber, select Automatic in desktop Settings with pdfLaTeX and Biber installed.',
     );
   }
   const needsBib = texSources.some(hasBibliographyCommands);
@@ -259,8 +259,8 @@ function annotate(errors: CompileError[]): CompileError[] {
     if (!m || !/\.(sty|cls|clo|def|cfg|fd|tex|bst)$/.test(m[1])) return e;
     return {
       ...e,
-      message: `${e.message} The browser engine only has the TeX Live packages this server provides, `
-        + `and ${m[1]} is not among them. Add the file to the project or compile in the desktop app.`,
+      message: `${e.message} The bundled compiler includes a fixed set of TeX Live packages, `
+        + `and ${m[1]} is not among them. Add the file to the project or use an installed TeX distribution in the desktop app.`,
     };
   });
 }

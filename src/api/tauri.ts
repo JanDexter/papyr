@@ -3,7 +3,24 @@ import type { PapyrApi } from './PapyrApi';
 import type { Citation, CompileResult, Document, GoogleUser, Highlight, Note, ParsedMetadata, ProvenanceLink, Synthesis, TexProject } from './types';
 import { useAppStore } from '../store/useAppStore';
 import { getCompilationService } from '../compiler/CompilationService';
-import { resolveCompileBackend } from './compileBackend';
+import { base64ToBytes } from '../lib/localBlobStore';
+import { resolveCompileBackend, type CompileBackend } from './compileBackend';
+
+let nativeProbe: Promise<boolean> | undefined;
+
+export function probeNativePdflatex(): Promise<boolean> {
+  const { nativePdflatexAvailable } = useAppStore.getState();
+  if (nativePdflatexAvailable !== null) return Promise.resolve(nativePdflatexAvailable);
+  nativeProbe ??= invoke<boolean>('native_pdflatex_available')
+    .catch(() => false)
+    .then(result => {
+      const available = result === true;
+      useAppStore.setState({ nativePdflatexAvailable: available });
+      return available;
+    })
+    .finally(() => { nativeProbe = undefined; });
+  return nativeProbe;
+}
 
 /**
  * Compile using the in-browser WASM engine (same path as the web API).
@@ -11,52 +28,23 @@ import { resolveCompileBackend } from './compileBackend';
  * the CompilationService.
  */
 async function compileLatexWasm(projectId: string): Promise<CompileResult> {
-  const service = getCompilationService();
-
-  if (service.state === 'unloaded' || service.state === 'error') {
-    await service.initialize();
-  }
-
-  if (service.state === 'loading') {
-    return {
-      errors: [{ line: 0, message: 'Compiler engine is still loading. Please wait.', type: 'warning' }],
-      pdfPath: null,
-    };
-  }
-
-  if (service.state !== 'ready') {
-    return {
-      errors: [{ line: 0, message: 'Compiler engine is not ready.', type: 'error' }],
-      pdfPath: null,
-    };
-  }
-
-  // Gather project files from Tauri backend
-  const fileList = await invoke<string[]>('list_tex_files', { projectId });
-  const files = new Map<string, string | Uint8Array>();
-  for (const filename of fileList) {
-    const content = await invoke<string>('read_tex_file', { projectId, filename });
-    files.set(filename, content);
-  }
-
-  // Get the root file from the project
-  const projects = await invoke<TexProject[]>('list_tex_projects');
-  const project = projects.find(p => p.id === projectId);
-  const rootFile = project?.rootFile ?? 'main.tex';
+  const { rootFile, files: encoded } = await invoke<{
+    rootFile: string;
+    files: [string, string][];
+  }>('read_tex_compile_inputs', { projectId });
+  const files = new Map(encoded.map(([name, data]) => [name, base64ToBytes(data)]));
 
   // No dirty-buffer overlay. `editorContent` holds whichever file is open,
   // and writing it under `rootFile` meant editing chapter2.tex and pressing
   // compile silently built its text as main.tex. Unsaved content is flushed
   // to its own file before compiling instead.
-  const result = await service.compile({
+  return getCompilationService().compile({
     projectId,
     rootFile,
     files,
     dirtyBuffers: new Map(),
     cleanBuild: false,
   });
-
-  return result;
 }
 
 export const tauriApi: PapyrApi = {
@@ -127,15 +115,13 @@ export const tauriApi: PapyrApi = {
   listTexFiles: (projectId) => invoke<string[]>('list_tex_files', { projectId }),
   createTexFile: (projectId, filename) => invoke<string>('create_tex_file', { projectId, filename }),
   deleteTexFile: (projectId, filename) => invoke('delete_tex_file', { projectId, filename }),
-  compileLatex: (projectId) => {
-    // resolveCompileBackend is the one place this is decided; the LaTeX
-    // view gates its controls on the same answer (#82).
+  compileLatex: async (projectId, backend?: CompileBackend) => {
     const { useNativePdflatex } = useAppStore.getState();
-    if (resolveCompileBackend(true, useNativePdflatex) === 'native') {
-      // Use the locally installed pdflatex binary via Tauri backend
+    const selected = backend ?? resolveCompileBackend(true, useNativePdflatex,
+      useNativePdflatex && await probeNativePdflatex());
+    if (selected === 'native') {
       return invoke<CompileResult>('compile_latex', { projectId });
     }
-    // Use the in-browser WASM compilation path (default)
     return compileLatexWasm(projectId);
   },
   readCompiledPdf: (projectId) => invoke<string>('read_compiled_pdf', { projectId }),

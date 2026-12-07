@@ -4,7 +4,7 @@ Updated December 7, 2026. This policy covers the Papyr desktop application and t
 
 ## Your workspace
 
-Papyr stores imported PDFs, highlights, notes, citations, and LaTeX projects on your device by default. The desktop app uses SQLite and files in its app data folder. The self-hosted web app uses browser storage. Reading PDFs and compiling LaTeX take place on your device. Desktop compilation uses your local TeX installation, which may contact its package repositories depending on its settings.
+Papyr stores imported PDFs, highlights, notes, citations, and LaTeX projects on your device by default. The desktop app uses SQLite and files in its app data folder. The self-hosted web app uses browser storage. Reading PDFs and compiling LaTeX take place on your device. The bundled desktop compiler uses package files included with the app and works offline. If Papyr uses an installed TeX distribution, that distribution may contact its package repositories depending on its settings.
 
 The desktop app checks GitHub Releases for updates when it starts. GitHub receives the connection information needed to serve that request or a download. The update check sends no workspace content. [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 

@@ -52,6 +52,7 @@ async function mountView() {
 
 beforeEach(() => {
   __clearMockResponses();
+  __setMockResponse('native_pdflatex_available', true);
   __setMockResponse('list_tex_files', ['main.tex', 'references.bib']);
   __setMockResponse('read_tex_file', '\\documentclass{article}\\begin{document}x\\end{document}');
   __setMockResponse('save_tex_file', undefined);
@@ -62,6 +63,7 @@ beforeEach(() => {
     texProjects: [PROJECT],
     activeTexProject: PROJECT,
     useNativePdflatex: true,
+    nativePdflatexAvailable: null,
     isCompiling: false,
     compileErrors: [],
     rawCompileLog: '',
@@ -148,4 +150,11 @@ describe('LaTeXView on desktop with the native backend (#82)', () => {
     // Shown in the toolbar and, since #35, in the preview pane too.
     expect(screen.getAllByText(/No in-browser TeX engine/).length).toBeGreaterThan(0);
   });
+});
+
+it('starts the bundled engine when Automatic cannot find a system compiler', async () => {
+  __setMockResponse('native_pdflatex_available', false);
+  await mountView();
+  await waitFor(() => expect(initialize).toHaveBeenCalled());
+  expect(useAppStore.getState().nativePdflatexAvailable).toBe(false);
 });

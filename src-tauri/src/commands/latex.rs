@@ -234,6 +234,77 @@ pub fn list_tex_files(project_id: String, app: AppHandle) -> Result<Vec<String>,
     Ok(files)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TexCompileInputs {
+    root_file: String,
+    files: Vec<(String, String)>,
+}
+
+/// Read the inputs to the bundled compiler, including binary assets.
+#[tauri::command]
+pub fn read_tex_compile_inputs(
+    project_id: String,
+    state: State<DbState>,
+    app: AppHandle,
+) -> Result<TexCompileInputs, String> {
+    let dir = project_dir(&app, &project_id)?;
+    let root = {
+        let conn = state.0.lock().map_err(|e| e.to_string())?;
+        root_file_of(&conn, &project_id)
+    };
+    Ok(TexCompileInputs {
+        files: tex_compile_files(&dir, &root)?,
+        root_file: root,
+    })
+}
+
+fn tex_compile_files(dir: &std::path::Path, root: &str) -> Result<Vec<(String, String)>, String> {
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    let stem = root_stem(root);
+    let mut directories = vec![(dir, String::new())];
+    let mut files = Vec::new();
+    while let Some((directory, prefix)) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            let path = entry.path();
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_dir() && path.canonicalize().is_ok_and(|target| target == path) {
+                directories.push((path, format!("{name}/")));
+                continue;
+            }
+            let output_ext = name
+                .strip_prefix(stem)
+                .and_then(|suffix| suffix.strip_prefix('.'));
+            if output_ext.is_some_and(|ext| ext == "pdf" || AUX_EXTENSIONS.contains(&ext))
+                || !kind.is_file()
+                || !is_plain_file_in(&directory, &path)
+            {
+                continue;
+            }
+            let bytes = std::fs::read(path).map_err(|e| format!("Could not read {name}: {e}"))?;
+            files.push((name, base64::engine::general_purpose::STANDARD.encode(bytes)));
+        }
+    }
+    Ok(files)
+}
+
+#[tauri::command]
+pub async fn native_pdflatex_available() -> bool {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut command = std::process::Command::new("pdflatex");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        command.arg("--version").output().is_ok_and(|output| output.status.success())
+    })
+    .await
+    .unwrap_or(false)
+}
+
 use papyr_core::build::{
     analyze_project_sources, has_errors, run_planned_compile, BuildStep, PassPlanner,
     DEFAULT_MAX_PASSES,
@@ -308,7 +379,7 @@ pub fn compile_latex(
     let errors = match entries {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(
-                "pdflatex not found. Install TeX Live or MiKTeX to enable compilation.".to_string(),
+                "pdflatex not found. Choose Bundled in Settings → Compiler or restart Papyr after installing TeX.".to_string(),
             )
         }
         Err(e) => return Err(e.to_string()),
@@ -591,6 +662,31 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.outer);
         }
+    }
+
+    #[test]
+    fn bundled_inputs_preserve_binary_assets_and_skip_native_outputs() {
+        let s = Scratch::new();
+        std::fs::write(s.project.join("thesis.tex"), b"source").unwrap();
+        std::fs::write(s.project.join("thesis.pdf"), b"old output").unwrap();
+        std::fs::write(s.project.join("thesis.aux"), b"old auxiliary output").unwrap();
+        let image = &[0x89, 0x50, 0xff, 0x00];
+        std::fs::create_dir(s.project.join("figures")).unwrap();
+        std::fs::write(s.project.join("figures/figure.png"), image).unwrap();
+        std::fs::write(s.project.join("attachment.pdf"), b"input PDF").unwrap();
+
+        let files: std::collections::BTreeMap<_, _> = tex_compile_files(&s.project, "thesis.tex")
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(
+            files.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["attachment.pdf", "figures/figure.png", "thesis.tex"]
+        );
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(&files["figures/figure.png"])
+            .unwrap();
+        assert_eq!(decoded, image);
     }
 
     #[test]

@@ -5,9 +5,9 @@
  * The engine is SwiftLaTeX's pdfTeX, which this install serves itself from
  * /texlive/ (see scripts/fetch-texlive.mjs and docs/browser-latex.md). It
  * is an Emscripten classic-worker script that downloads TeX files with
- * synchronous requests, so it runs in a nested Worker of its own; this
- * module worker keeps the main thread's protocol, the offline package cache
- * and the log parser, and leaves the compile sequence to texEngine.ts.
+ * synchronous requests, so it runs in a separate Worker started by the
+ * window. This module worker talks to it over a MessagePort and keeps the
+ * offline package cache, log parser and compile sequence.
  *
  * Communication protocol: `WorkerInMessage` in, `WorkerOutMessage` out.
  *
@@ -49,8 +49,8 @@ let resolver: PackageResolverImpl | null = null;
 let lastProjectId: string | null = null;
 const cleanNext = new Set<string>();
 
-function send(message: WorkerOutMessage): void {
-  self.postMessage(message);
+function send(message: WorkerOutMessage, transfer: Transferable[] = []): void {
+  self.postMessage(message, { transfer });
 }
 
 const mb = (n: number) => `${(n / 2 ** 20).toFixed(1)} MB`;
@@ -71,9 +71,13 @@ class WorkerChannel implements EngineChannel {
   private pending: { resolve: (r: EngineReply) => void; reject: (e: Error) => void } | null = null;
   dead = false;
 
-  constructor(readonly worker: Worker, onFetching: (name: string) => void) {
-    worker.onmessage = (ev: MessageEvent<EngineReply>) => {
+  constructor(readonly port: MessagePort, onFetching: (name: string) => void) {
+    port.onmessage = (ev: MessageEvent<EngineReply>) => {
       const data = ev.data;
+      if (data?.cmd === 'engine:error') {
+        this.fail(new Error(`The TeX engine stopped: ${data.error || 'unknown error'}`));
+        return;
+      }
       if (data?.result === 'progress') {
         if (data.name) onFetching(data.name);
         return;
@@ -81,10 +85,6 @@ class WorkerChannel implements EngineChannel {
       const p = this.pending;
       this.pending = null;
       p?.resolve(data);
-    };
-    worker.onerror = (ev) => {
-      ev.preventDefault?.();
-      this.fail(new Error(`The TeX engine stopped: ${ev.message || 'unknown error'}`));
     };
   }
 
@@ -99,12 +99,12 @@ class WorkerChannel implements EngineChannel {
     const run = () => new Promise<EngineReply>((resolve, reject) => {
       if (this.dead) { reject(new Error('The TeX engine is not running.')); return; }
       if (SILENT.has(String(msg.cmd))) {
-        this.worker.postMessage(msg, transfer);
+        this.port.postMessage(msg, transfer);
         resolve({ result: 'ok', cmd: String(msg.cmd) });
         return;
       }
       this.pending = { resolve, reject };
-      this.worker.postMessage(msg, transfer);
+      this.port.postMessage(msg, transfer);
     });
     const next = this.chain.then(run, run);
     this.chain = next.catch(() => undefined);
@@ -113,7 +113,8 @@ class WorkerChannel implements EngineChannel {
 
   terminate() {
     this.fail(new Error('The TeX engine was stopped.'));
-    this.worker.terminate();
+    this.port.close();
+    send({ type: 'engine:stop' });
   }
 }
 
@@ -140,30 +141,21 @@ async function loadManifest(base: string): Promise<TreeManifest> {
   }
 }
 
-function startEngine(base: string): Promise<WorkerChannel> {
+function startEngine(): Promise<WorkerChannel> {
   return new Promise((resolve, reject) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(base + 'engine/swiftlatexpdftex.js');
-    } catch (e) {
-      reject(new Error(`The TeX engine could not be started: ${e instanceof Error ? e.message : String(e)}`));
-      return;
-    }
+    const { port1, port2 } = new MessageChannel();
     // The engine announces itself with {result:'ok'} once its WebAssembly
     // module is compiled and its runtime is up.
-    worker.onmessage = (ev: MessageEvent<EngineReply>) => {
+    port1.onmessage = (ev: MessageEvent<EngineReply>) => {
       if (ev.data?.result === 'ok') {
-        resolve(new WorkerChannel(worker, (name) => send({ type: 'package:resolving', filename: name })));
+        resolve(new WorkerChannel(port1, (name) => send({ type: 'package:resolving', filename: name })));
       } else {
-        worker.terminate();
-        reject(new Error('The TeX engine failed to load.'));
+        port1.close();
+        send({ type: 'engine:stop' });
+        reject(new Error(`The TeX engine failed to load: ${ev.data?.error ?? 'unknown error'}`));
       }
     };
-    worker.onerror = (ev) => {
-      ev.preventDefault?.();
-      worker.terminate();
-      reject(new Error(`The TeX engine failed to load: ${ev.message || 'its script or WebAssembly could not be loaded'}`));
-    };
+    send({ type: 'engine:start', port: port2 }, [port2]);
   });
 }
 
@@ -180,7 +172,7 @@ async function filesToPreload(m: TreeManifest): Promise<Array<{ name: string; da
     cached = [];
   }
   if (!cached.some((f) => f.name === m.format)) {
-    send({ type: 'init:progress', stage: `Downloading the LaTeX format (${mb(m.formatBytes)}, once)…` });
+    send({ type: 'init:progress', stage: `Reading the LaTeX format (${mb(m.formatBytes)})…` });
     let data: Uint8Array;
     try {
       data = await resolver!.resolve(m.format);
@@ -205,7 +197,7 @@ async function ensureEngine(): Promise<WorkerChannel> {
     maxFileSize: 256 * 1024 * 1024,
   }, manifest.version);
   send({ type: 'init:progress', stage: `Starting the TeX engine (${mb(manifest.engineBytes)})…` });
-  const ch = await startEngine(treeUrl);
+  const ch = await startEngine();
   const preload = await filesToPreload(manifest);
   send({ type: 'init:progress', stage: 'Loading the LaTeX format…' });
   const r = await ch.call({ cmd: 'papyr:preload', files: preload });
@@ -231,7 +223,7 @@ async function handleInit(url: string): Promise<void> {
       throw new Error('TeX tree URL must be same-origin');
     }
     treeUrl = resolved.href;
-    send({ type: 'init:progress', stage: 'Checking this server’s TeX files…' });
+    send({ type: 'init:progress', stage: 'Checking TeX files…' });
     await ensureEngine();
     send({ type: 'init:ready' });
   } catch (error) {

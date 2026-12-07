@@ -130,6 +130,7 @@ interface AppState {
   setResolvingPackage: (name: string | null) => void;
   useNativePdflatex: boolean;
   setUseNativePdflatex: (use: boolean) => void;
+  nativePdflatexAvailable: boolean | null;
 
   // Dashboard synthesis
   synthesis: Synthesis | null;
@@ -521,6 +522,7 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   setResolvingPackage: (resolvingPackage) => set({ resolvingPackage }),
   useNativePdflatex: true,
   setUseNativePdflatex: (useNativePdflatex) => set({ useNativePdflatex }),
+  nativePdflatexAvailable: null,
 
   synthesis: null,
   isSynthesizing: false,
@@ -737,12 +739,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   },
 }), {
   name: 'papyr-settings',
-  // Version 1 (#82): force `useNativePdflatex` back to true. #60 removed
-  // the toggle, so settings saved while it existed could hold `false` and
-  // route every desktop compile to the in-browser engine, which is not
-  // bundled (#35), with nothing in the UI to switch back. Drop this once a
-  // real engine ships and the switch returns. Everything else persisted is
-  // carried over untouched.
+  // Version 1 restored system compilation for settings saved before the
+  // desktop app bundled a compiler. Those settings now select Automatic.
   version: 1,
   migrate: (persisted, version) => {
     const state = (persisted ?? {}) as Record<string, unknown>;

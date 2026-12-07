@@ -1,6 +1,7 @@
 node_modules
 **/node_modules
 dist
+dist-desktop
 src-tauri/target
 papyr-core/target
 target

@@ -675,6 +675,7 @@ describe('Integration: Content hash skip', () => {
     (service as unknown as { _state: string })._state = 'ready';
     (service as unknown as { lastContentHash: string | null }).lastContentHash = expectedHash;
     (service as unknown as { lastProjectId: string | null }).lastProjectId = 'same-project';
+    (service as unknown as { currentBlobUrl: string | null }).currentBlobUrl = mockStoreState.compiledPdfBlobUrl;
 
     // Create a mock worker to detect if compile message is sent
     const mockWorker = {

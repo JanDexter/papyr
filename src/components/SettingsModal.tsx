@@ -16,7 +16,7 @@ export function SettingsModal() {
     collabDisplayName, setCollabDisplayName,
     collabWorkspaceId, collabStatus, collabError,
     googleUser, signIn, signOut, isSigningIn,
-
+    useNativePdflatex, setUseNativePdflatex, isCompiling,
   } = useAppStore();
 
   const [localUrl, setLocalUrl] = useState(localEndpoint);
@@ -243,27 +243,28 @@ export function SettingsModal() {
         </div>
         )}
 
-        {/*
-          The compiler backend is not a choice here yet. There used to be a
-          "Use native pdflatex" toggle whose off position selected a backend
-          that could not succeed - the same shape of problem as the
-          Commenter role in #37. The in-browser engine exists now (#35) but
-          the desktop app does not ship its TeX files, so the switch stays
-          out until it does.
-
-          `useNativePdflatex` stays in the store, so persisted settings and
-          the routing in tauri.ts are untouched.
-        */}
         <div className="modal-section">
           <div className="modal-section-label">Compiler</div>
+          {isTauri && (
+            <div className="toggle-group" role="group" aria-label="Compiler preference" style={{ marginBottom: 12 }}>
+              <button type="button" className={`toggle-option ${useNativePdflatex ? 'active' : ''}`}
+                aria-pressed={useNativePdflatex} disabled={isCompiling} onClick={() => setUseNativePdflatex(true)}>
+                Automatic
+              </button>
+              <button type="button" className={`toggle-option ${useNativePdflatex ? '' : 'active'}`}
+                aria-pressed={!useNativePdflatex} disabled={isCompiling} onClick={() => setUseNativePdflatex(false)}>
+                Bundled
+              </button>
+            </div>
+          )}
           <div style={{ fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.7 }}>
             {isTauri
-              ? 'Documents are compiled with the TeX installation on this machine. '
-                + 'Install TeX Live or MiKTeX if compilation reports that pdflatex was not found.'
+              ? 'Bundled pdfLaTeX and BibTeX work offline with common TeX Live packages. '
+                + 'Automatic uses your installed pdfLaTeX if available, for additional packages, Biber and SyncTeX.'
               : 'The web app compiles in this browser, with a TeX engine this server provides '
                 + '(pdfLaTeX and BibTeX, a fixed subset of TeX Live). The first compile downloads '
-                + 'the engine; after that it works offline. Biber, shell escape and fonts '
-                + 'outside the provided set need the desktop app.'}
+                + 'the engine; after that it works offline. Additional packages and Biber '
+                + 'are available on desktop with an installed TeX distribution.'}
           </div>
         </div>
 

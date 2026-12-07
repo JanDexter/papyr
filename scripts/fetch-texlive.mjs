@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Fetches and builds the TeX engine and TeX tree the web build compiles
-// with (#35). Everything it downloads is pinned and checked against SHA-256
+// Fetches and builds the TeX engine and TeX tree for bundled compilation.
+// Everything it downloads is pinned and checked against SHA-256
 // sums in scripts/texlive/texlive-lock.json; the running app then serves
 // the result itself, from /texlive/, and contacts nobody else.
 //
@@ -18,7 +18,7 @@
 //   TEXLIVE_CACHE=<dir>    where downloads are kept (default .texlive-cache/)
 //   TEXLIVE_MIRROR=<url>   a TeX Live historic mirror, ending in tlnet-final/
 //
-// Needs `tar` and `xz` on PATH (TeX Live ships its packages as .tar.xz).
+// Needs `tar` with .tar.xz support. Only --update-lock calls `xz` directly.
 //
 // What it produces (see docs/browser-latex.md):
 //   engine/swiftlatexpdftex.{js,wasm}  SwiftLaTeX's pdfTeX, patched by
@@ -36,11 +36,12 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { patchEngine } from './texlive/patch-engine.mjs';
 import { startNodeEngine } from './texlive/node-engine.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOCK = path.join(root, 'scripts', 'texlive', 'texlive-lock.json');
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -50,6 +51,11 @@ const opt = (name, fallback) => {
 };
 const outDir = path.resolve(opt('--out', path.join(root, 'public', 'texlive')));
 const cacheDir = path.resolve(process.env.TEXLIVE_CACHE || path.join(root, '.texlive-cache'));
+// Windows' built-in tar can extract .tar.xz without a separate xz executable.
+// Git Bash can otherwise select its own tar ahead of the system copy.
+const systemTar = process.platform === 'win32' && process.env.SystemRoot
+  ? path.join(process.env.SystemRoot, 'System32', 'tar.exe')
+  : 'tar';
 
 // TeX Live 2025 as frozen at the end of its release cycle: "tlnet-final" no
 // longer changes, which is what makes per-file checksums pinnable.
@@ -386,7 +392,7 @@ async function build() {
     fs.mkdirSync(dest, { recursive: true });
     // Through stdin and the working directory, so no path reaches tar:
     // GNU tar reads "C:\..." as a remote host.
-    run('tar', ['-xf', '-'], { cwd: dest, input: run('xz', ['-dc'], { input: buf }) });
+    run(systemTar, ['-xJf', '-'], { cwd: dest, input: buf });
     // Most archives hold tex/, fonts/ ... at their top level, but TeX
     // Live's core packages (pdftex, with glyphtounicode.tex which the
     // format loads) are rooted at texmf-dist/ instead.
@@ -536,7 +542,7 @@ async function writeSource(dir) {
   fs.writeFileSync(path.join(work, 'swiftlatexpdftex.js'), patchEngine(upstream));
   fs.copyFileSync(path.join(root, 'scripts', 'texlive', 'patch-engine.mjs'), path.join(work, 'patch-engine.mjs'));
   // Through stdout and gzip in Node, so no path reaches tar (see build()).
-  const tarball = run('tar', ['-cf', '-', 'swiftlatexpdftex.js.upstream', 'swiftlatexpdftex.js', 'patch-engine.mjs'], { cwd: work });
+  const tarball = run(systemTar, ['-cf', '-', 'swiftlatexpdftex.js.upstream', 'swiftlatexpdftex.js', 'patch-engine.mjs'], { cwd: work });
   fs.writeFileSync(path.join(dir, 'papyr-engine-patch.tar.gz'), zlib.gzipSync(tarball, { level: 9 }));
   fs.rmSync(work, { recursive: true, force: true });
   fs.copyFileSync(path.join(root, 'scripts', 'texlive', 'SOURCE-README.txt'), path.join(dir, 'README.txt'));

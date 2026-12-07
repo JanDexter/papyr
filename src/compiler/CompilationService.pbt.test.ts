@@ -287,7 +287,7 @@ describe('Property 15: Unchanged content skips recompilation', () => {
     );
   }, 60_000);
 
-  it('skip condition: matching hash + same projectId + existing blobUrl → skip (no engine call)', async () => {
+  it('skips when the same project and hash still have the bundled compiler PDF', async () => {
     /**
      * This test verifies the skip logic directly: given the three conditions
      * (hash match, project match, blob URL exists), the compile method returns
@@ -318,6 +318,7 @@ describe('Property 15: Unchanged content skips recompilation', () => {
           (service as unknown as { _state: string })._state = 'ready';
           (service as unknown as { lastContentHash: string | null }).lastContentHash = contentHash;
           (service as unknown as { lastProjectId: string | null }).lastProjectId = request.projectId;
+          (service as unknown as { currentBlobUrl: string | null }).currentBlobUrl = fakeBlobUrl;
 
           // Compile again with same request — should skip
           const result = await service.compile(request);

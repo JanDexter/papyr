@@ -48,6 +48,8 @@ pub fn run() {
             commands::latex::list_tex_projects,
             commands::latex::read_tex_file,
             commands::latex::save_tex_file,
+            commands::latex::native_pdflatex_available,
+            commands::latex::read_tex_compile_inputs,
             commands::latex::compile_latex,
             commands::latex::read_compiled_pdf,
             commands::latex::read_synctex,

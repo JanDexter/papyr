@@ -1,6 +1,7 @@
 import type {
   AiCompleteParams, Citation, CompileResult, Document, GoogleUser, Highlight, Note, ParsedMetadata, ProvenanceLink, Synthesis, TexProject,
 } from './types';
+import type { CompileBackend } from './compileBackend';
 
 /**
  * Everything the frontend needs from a backend, named after the Rust
@@ -56,7 +57,7 @@ export interface PapyrApi {
   listTexFiles(projectId: string): Promise<string[]>;
   createTexFile(projectId: string, filename: string): Promise<string>;
   deleteTexFile(projectId: string, filename: string): Promise<void>;
-  compileLatex(projectId: string): Promise<CompileResult>;
+  compileLatex(projectId: string, backend?: CompileBackend): Promise<CompileResult>;
   /**
    * The project's natively compiled PDF as base64 (#83). Desktop only: the
    * backend resolves the file from the project's root file, so no path is

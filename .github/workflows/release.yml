@@ -230,7 +230,9 @@ jobs:
             linux)
               cp "$BUNDLE"/appimage/*.AppImage "$BUNDLE"/appimage/*.AppImage.sig "$out"/
               cp "$BUNDLE"/deb/*.deb "$out"/
-              for s in "$BUNDLE"/deb/*.deb.sig; do cp "$s" "$out"/; done ;;
+              for s in "$BUNDLE"/deb/*.deb.sig; do cp "$s" "$out"/; done
+              cp dist-desktop/source/*.tar.gz dist-desktop/THIRD_PARTY_LICENSES.txt "$out"/
+              cp dist-desktop/source/README.txt "$out"/TeX-source-README.txt ;;
           esac
           ls -l "$out"
           # Every platform must contribute a signed updater artifact.
