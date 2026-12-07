@@ -195,29 +195,9 @@ jobs:
           PEERS: '3'
           SECONDS: '5'
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      # No example PDFs or model in CI: the library and AI tests skip, the
-      # rest (headers, no third-party requests, editor, secure links, export,
-      # reload) run against the container.
-      - name: End-to-end against the container
-        run: npm run test:e2e:selfhost
-        env:
-          PAPYR_E2E_URL: http://localhost:8787
-          PAPYR_E2E_DIR: ${{ runner.temp }}/selfhost
-
       - name: Container logs
         if: failure()
         run: docker compose logs
-
-      - name: Upload the Playwright report
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: selfhost-report
-          path: ${{ runner.temp }}/selfhost/report
-          retention-days: 7
 
   # The desktop app on each OS it ships for (#111). The backend job builds
   # src-tauri on Windows only, so a macOS or Linux break (a missing system

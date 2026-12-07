@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.1-blue?style=flat-square" alt="version 0.2.1">
+  <img src="https://img.shields.io/badge/beta-0.2.1--beta.1-blue?style=flat-square" alt="0.2.1 beta 1">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="AGPL-3.0">
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
@@ -30,15 +30,15 @@
 
 ## Download Papyr
 
-For step-by-step setup, see [papyr.jandexter.me](https://papyr.jandexter.me). The v0.2.1 installers are also available on GitHub.
+Try Papyr 0.2.1 Beta 1 with the installers below. [Stable release](https://github.com/JanDexter/papyr/releases/latest) · [Setup guide](https://papyr.jandexter.me)
 
 | Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
 |---|---|---|
-| [Download installer](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_x64-setup.exe) | [Download DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_universal.dmg) | [AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_amd64.AppImage) · [DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.1/Papyr_0.2.1_amd64.deb) |
+| [Download beta installer](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_x64-setup.exe) | [Download beta DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_universal.dmg) | [Beta AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_amd64.AppImage) · [Beta DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_amd64.deb) |
 
 **First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
 
-**Papyr includes pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included TeX Live packages. [Compiler and supported packages](docs/browser-latex.md)
+**The beta includes pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included TeX Live packages. [Compiler and supported packages](docs/browser-latex.md)
 
 [papyr.jandexter.me](https://papyr.jandexter.me) · [All releases](https://github.com/JanDexter/papyr/releases) · [Self-host with Docker](#self-hosting)
 
