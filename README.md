@@ -14,6 +14,8 @@
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/I5D22BZXBY)
+
 ---
 
 ## Download Papyr
