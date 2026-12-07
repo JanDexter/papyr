@@ -24,6 +24,8 @@
   </a>
 </div>
 
+</p>
+
 ---
 
 ## Download Papyr
