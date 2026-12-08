@@ -55,8 +55,9 @@ interface AppState {
    * where the other providers use their own endpoint and API key. */
   aiParamsFor: (prompt: string) => AiCompleteParams;
 
-  // Right tab
+  // Right tab & Knowledge Graph selection
   rightTab: string; setRightTab: (t: string) => void;
+  activeGraphNodeId: string | null; setActiveGraphNodeId: (id: string | null) => void;
 
   // Global search (top nav) — filters library, notes and citations
   searchQuery: string; setSearchQuery: (q: string) => void;
@@ -314,6 +315,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
 
   rightTab: 'citations',
   setRightTab: (rightTab) => set({ rightTab }),
+  activeGraphNodeId: null,
+  setActiveGraphNodeId: (activeGraphNodeId) => set({ activeGraphNodeId }),
 
   searchQuery: '',
   setSearchQuery: (searchQuery) => set({ searchQuery }),

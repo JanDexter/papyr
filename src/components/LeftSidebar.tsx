@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { isTauri } from '../api';
 import { useAppStore } from '../store/useAppStore';
 import { matchesQuery } from '../lib/search';
-import { pickAndImportPdfs } from '../lib/pickPdfs';
+import { importBrowserPdfFiles, pickAndImportPdfs } from '../lib/pickPdfs';
 import type { AppView } from '../App';
 
 interface Props {
@@ -19,7 +19,10 @@ const NAV_ITEMS = [
 ];
 
 export function LeftSidebar({ activeView, onNavigate }: Props) {
-  const { documents: allDocuments, importPdf, activeDocument, setActiveDocument, searchQuery } = useAppStore();
+  const {
+    documents: allDocuments, importPdf, activeDocument, setActiveDocument, searchQuery,
+    rightTab, setRightTab, rightSidebarOpen, setRightSidebarOpen,
+  } = useAppStore();
   // Filtered in step with LibraryView, so the sidebar list and the document
   // grid never disagree about what the current search matches.
   const documents = allDocuments.filter(d => matchesQuery(searchQuery, d.title, d.author, d.year));
@@ -47,8 +50,37 @@ export function LeftSidebar({ activeView, onNavigate }: Props) {
 
   const openFilePicker = () => pickAndImportPdfs(importPdf);
 
+  const onBrowserDragOver = (e: DragEvent<HTMLElement>) => {
+    if (isTauri || activeView !== 'library') return;
+    e.preventDefault();
+    if (!dragging) setDragging(true);
+  };
+
+  const onBrowserDragLeave = (e: DragEvent<HTMLElement>) => {
+    if (isTauri || activeView !== 'library') return;
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragging(false);
+    }
+  };
+
+  const onBrowserDrop = (e: DragEvent<HTMLElement>) => {
+    if (isTauri || activeView !== 'library') return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    if (e.dataTransfer?.files?.length) {
+      void importBrowserPdfFiles(Array.from(e.dataTransfer.files), importPdf);
+    }
+  };
+
   return (
-    <aside className="left-sidebar">
+    <aside
+      className="left-sidebar"
+      onDragEnter={onBrowserDragOver}
+      onDragOver={onBrowserDragOver}
+      onDragLeave={onBrowserDragLeave}
+      onDrop={onBrowserDrop}
+    >
       {/* Main nav */}
       <nav className="sidebar-nav" style={{ paddingTop: 16 }}>
         {NAV_ITEMS.map(item => (
@@ -102,11 +134,17 @@ export function LeftSidebar({ activeView, onNavigate }: Props) {
 
       {/* Footer nav */}
       <div className="sidebar-footer">
-        <button className="nav-item" onClick={() => onNavigate('latex')}>
+        <button
+          className={`nav-item ${activeView === 'latex' && rightSidebarOpen && rightTab === 'ai' ? 'active' : ''}`}
+          onClick={() => { setRightTab('ai'); setRightSidebarOpen(true); onNavigate('latex'); }}
+        >
           <span className="material-symbols-outlined" style={{ fontSize: 18 }}>psychology</span>
           <span>AI Insights</span>
         </button>
-        <button className="nav-item" onClick={() => onNavigate('latex')}>
+        <button
+          className={`nav-item ${activeView === 'latex' && rightSidebarOpen && rightTab === 'citations' ? 'active' : ''}`}
+          onClick={() => { setRightTab('citations'); setRightSidebarOpen(true); onNavigate('latex'); }}
+        >
           <span className="material-symbols-outlined" style={{ fontSize: 18 }}>format_quote</span>
           <span>Citations</span>
         </button>

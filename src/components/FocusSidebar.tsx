@@ -1,22 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { useAppStore } from '../store/useAppStore';
+import { MIN_NOTES_FOR_SYNTHESIS, useAppStore } from '../store/useAppStore';
 import { matchesQuery } from '../lib/search';
 import { pickAndImportPdfs } from '../lib/pickPdfs';
+import { parseSynthesis } from '../lib/synthesisParse';
 import type { AppView } from '../App';
 import type { ProvenanceLink } from '../api';
 
 interface Props { activeView: AppView; onNavigate?: (view: AppView) => void; }
 
 export function FocusSidebar({ activeView, onNavigate }: Props) {
-  const { citations, notes, aiMode, rightTab, setRightTab, aiParamsFor, createNote, activeDocument, setRightSidebarOpen, importPdf } = useAppStore();
+  const {
+    citations, notes, documents, synthesis, texProjects,
+    aiMode, rightTab, setRightTab, aiParamsFor, createNote,
+    activeDocument, setActiveDocument, setActiveTexProject,
+    activeGraphNodeId, setRightSidebarOpen, importPdf,
+  } = useAppStore();
   const [aiInput, setAiInput] = useState('');
   const [contextText, setContextText] = useState('');
+  const [selectedContextDocId, setSelectedContextDocId] = useState<string>(() => activeDocument?.id ?? '');
   const [savingContext, setSavingContext] = useState(false);
   const [contextSaved, setContextSaved] = useState(false);
 
+  useEffect(() => {
+    setSelectedContextDocId(activeDocument?.id ?? '');
+  }, [activeDocument?.id]);
+
+  useEffect(() => {
+    if (selectedContextDocId && !documents.some(d => d.id === selectedContextDocId)) {
+      setSelectedContextDocId('');
+    }
+  }, [documents, selectedContextDocId]);
+
   /** Persists the free-text "Contextual Integration" box as a real note,
-   * linked to the active document when there is one. */
+   * linked to the chosen source document (or general if unlinked). */
   const handleSaveContext = async () => {
     const content = contextText.trim();
     if (!content) return;
@@ -25,7 +42,7 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
     try {
       await createNote({
         highlightId: '',
-        docId: activeDocument?.id ?? '',
+        docId: selectedContextDocId,
         content,
         sourceText: '',
         aiGenerated: false,
@@ -61,8 +78,9 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
     }
   };
 
-  // Dashboard: show Current Context + Radar
+  // Dashboard: show Current Context + LaTeX Projects
   if (activeView === 'dashboard') {
+    const isEmpty = documents.length === 0 && notes.length === 0 && citations.length === 0;
     return (
       <aside className="focus-sidebar">
         <div className="focus-sidebar-header">
@@ -70,7 +88,7 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
         </div>
 
         <div className="focus-section">
-          {notes.length === 0 && citations.length === 0 ? (
+          {isEmpty ? (
             <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--secondary)', fontSize: 13, fontFamily: 'var(--font-body)' }}>
               No active tasks.<br />Upload a document to begin.
             </div>
@@ -80,28 +98,45 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
                 <span className="material-symbols-outlined" style={{ color: 'var(--tertiary)' }}>analytics</span>
                 <div>
                   <div className="ctx-card-title">Database Stats</div>
-                  <div className="ctx-card-sub">{notes.length} notes, {citations.length} citations</div>
+                  <div className="ctx-card-sub">{documents.length} documents, {notes.length} notes, {citations.length} citations</div>
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        <div className="focus-section" style={{ marginTop: 16 }}>
-          <div className="focus-section-label">
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>radar</span>
-            Radar
+        {texProjects.length > 0 && (
+          <div className="focus-section" style={{ marginTop: 16 }}>
+            <div className="focus-section-label">
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>functions</span>
+              LaTeX Projects
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {texProjects.map(p => (
+                <button
+                  key={p.id}
+                  onClick={() => { setActiveTexProject(p); onNavigate?.('latex'); }}
+                  style={{
+                    width: '100%', textAlign: 'left', padding: '8px 10px',
+                    background: 'var(--surface-container-lowest)', border: 'var(--ghost-border)',
+                    borderRadius: 'var(--r-lg)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+                    fontFamily: 'var(--font-label)', fontSize: 12, fontWeight: 600, color: 'var(--on-surface)',
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 15, color: 'var(--accent)' }}>description</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--secondary)', fontFamily: 'var(--font-label)', marginBottom: 12 }}>
-            Awaiting sufficient data to compute conceptual radar mapping.
-          </div>
-        </div>
+        )}
       </aside>
     );
   }
 
-  // Library: focus sidebar — just show Active Threads
+  // Library: focus sidebar — show Active Threads (from Synthesis) + Upload
   if (activeView === 'library') {
+    const parsedThreads = synthesis ? parseSynthesis(synthesis.content).threads : [];
     return (
       <aside className="focus-sidebar">
         <div className="focus-section" style={{ paddingTop: 20 }}>
@@ -109,9 +144,43 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
             <span className="material-symbols-outlined" style={{ fontSize: 14 }}>topic</span>
             Active Threads
           </div>
-          <div style={{ fontSize: 12, color: 'var(--secondary)', fontFamily: 'var(--font-body)' }}>
-            No threads detected yet.
-          </div>
+          {parsedThreads.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {parsedThreads.map((t, i) => (
+                <button
+                  key={i}
+                  onClick={() => onNavigate?.('notes')}
+                  style={{
+                    width: '100%', textAlign: 'left', padding: '10px 12px',
+                    background: 'var(--surface-container-lowest)', border: 'var(--ghost-border)',
+                    borderRadius: 'var(--r-lg)', cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontFamily: 'var(--font-headline)', fontSize: 12, fontWeight: 700, color: 'var(--on-surface)', marginBottom: 3 }}>
+                    {t.title}
+                  </div>
+                  {t.summary && (
+                    <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, lineHeight: 1.45, color: 'var(--secondary)' }}>
+                      {t.summary}
+                    </div>
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : notes.length >= MIN_NOTES_FOR_SYNTHESIS ? (
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--secondary)', fontFamily: 'var(--font-body)', marginBottom: 8 }}>
+                You have enough notes to synthesize themes.
+              </div>
+              <button className="small-btn primary-btn" onClick={() => onNavigate?.('dashboard')}>
+                Generate on Dashboard
+              </button>
+            </div>
+          ) : (
+            <div style={{ fontSize: 12, color: 'var(--secondary)', fontFamily: 'var(--font-body)' }}>
+              No threads detected yet.
+            </div>
+          )}
         </div>
 
         <div className="focus-section">
@@ -150,14 +219,24 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
             Citation Usage
           </div>
           <div style={{ marginBottom: 8 }}>
-            <div style={{ fontSize: 11, fontFamily: 'var(--font-label)', color: 'var(--secondary)', marginBottom: 6 }}>Destination Project</div>
-            <select style={{
-              width: '100%', padding: '8px 12px', border: 'var(--ghost-border)',
-              borderRadius: 'var(--r-lg)', fontFamily: 'var(--font-label)', fontSize: 13,
-              color: 'var(--on-surface)', background: 'var(--surface-container-lowest)', outline: 'none',
-            }}>
-              <option>Draft Alpha</option>
-              <option>Thesis v3</option>
+            <label htmlFor="focus-source-document" style={{ display: 'block', fontSize: 11, fontFamily: 'var(--font-label)', color: 'var(--secondary)', marginBottom: 6 }}>
+              Source Document
+            </label>
+            <select
+              id="focus-source-document"
+              aria-label="Source Document"
+              value={selectedContextDocId}
+              onChange={e => setSelectedContextDocId(e.target.value)}
+              style={{
+                width: '100%', padding: '8px 12px', border: 'var(--ghost-border)',
+                borderRadius: 'var(--r-lg)', fontFamily: 'var(--font-label)', fontSize: 13,
+                color: 'var(--on-surface)', background: 'var(--surface-container-lowest)', outline: 'none',
+              }}
+            >
+              <option value="">General note (unlinked)</option>
+              {documents.map(d => (
+                <option key={d.id} value={d.id}>{d.title}</option>
+              ))}
             </select>
           </div>
           <div style={{ marginBottom: 8 }}>
@@ -204,8 +283,99 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
     );
   }
 
-  // Knowledge Graph: show Active Node panel
+  // Knowledge Graph: show Active Node panel driven by activeGraphNodeId
   if (activeView === 'graph') {
+    const selectedUnlinked = activeGraphNodeId === 'doc:__unlinked__';
+    const selectedDoc = !selectedUnlinked && activeGraphNodeId?.startsWith('doc:')
+      ? documents.find(d => d.id === activeGraphNodeId.slice(4))
+      : undefined;
+    const selectedNote = activeGraphNodeId?.startsWith('note:')
+      ? notes.find(n => n.id === activeGraphNodeId.slice(5))
+      : undefined;
+
+    if (selectedUnlinked) {
+      const orphanCount = notes.filter(n => !documents.some(d => d.id === n.docId)).length;
+      return (
+        <aside className="focus-sidebar">
+          <div className="focus-sidebar-header">
+            <div>
+              <div style={{ fontFamily: 'var(--font-label)', fontSize: 10, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--secondary)', marginBottom: 4 }}>Active Node</div>
+              <div style={{ fontFamily: 'var(--font-headline)', fontSize: 20, fontWeight: 700, color: 'var(--on-surface)' }}>Unlinked notes</div>
+            </div>
+          </div>
+          <div className="focus-section">
+            <div style={{ fontSize: 13, color: 'var(--on-surface-variant)', fontFamily: 'var(--font-body)', marginBottom: 12 }}>
+              {orphanCount} note{orphanCount === 1 ? '' : 's'} not linked to a library PDF.
+            </div>
+            <button className="small-btn primary-btn" onClick={() => onNavigate?.('notes')}>
+              Open in Notes
+            </button>
+          </div>
+        </aside>
+      );
+    }
+
+    if (selectedDoc) {
+      const docNotes = notes.filter(n => n.docId === selectedDoc.id);
+      const docCitations = citations.filter(c => c.docId === selectedDoc.id);
+      return (
+        <aside className="focus-sidebar">
+          <div className="focus-sidebar-header">
+            <div>
+              <div style={{ fontFamily: 'var(--font-label)', fontSize: 10, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--secondary)', marginBottom: 4 }}>Document Node</div>
+              <div style={{ fontFamily: 'var(--font-headline)', fontSize: 18, fontWeight: 700, color: 'var(--on-surface)', lineHeight: 1.3 }}>{selectedDoc.title}</div>
+              <div style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--secondary)', marginTop: 4 }}>{selectedDoc.author} · {selectedDoc.year}</div>
+            </div>
+          </div>
+          <div className="focus-section">
+            <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', fontFamily: 'var(--font-label)', marginBottom: 12 }}>
+              {docNotes.length} note{docNotes.length === 1 ? '' : 's'} · {docCitations.length} citation{docCitations.length === 1 ? '' : 's'}
+            </div>
+            {docNotes.slice(0, 3).map(n => (
+              <div key={n.id} style={{ padding: '8px 10px', marginBottom: 6, background: 'var(--surface-container-lowest)', border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)', fontSize: 12, fontFamily: 'var(--font-body)', color: 'var(--on-surface-variant)' }}>
+                {(n.content || n.sourceText).slice(0, 120)}
+              </div>
+            ))}
+            <button className="small-btn primary-btn" style={{ marginTop: 6 }} onClick={() => { setActiveDocument(selectedDoc); onNavigate?.('library'); }}>
+              Open in Library
+            </button>
+          </div>
+        </aside>
+      );
+    }
+
+    if (selectedNote) {
+      const parentDoc = documents.find(d => d.id === selectedNote.docId);
+      return (
+        <aside className="focus-sidebar">
+          <div className="focus-sidebar-header">
+            <div>
+              <div style={{ fontFamily: 'var(--font-label)', fontSize: 10, fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--secondary)', marginBottom: 4 }}>Note Node</div>
+              <div style={{ fontFamily: 'var(--font-headline)', fontSize: 20, fontWeight: 700, color: 'var(--on-surface)' }}>Selected Note</div>
+            </div>
+          </div>
+          <div className="focus-section">
+            {selectedNote.sourceText && (
+              <div style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--secondary)', fontFamily: 'var(--font-body)', marginBottom: 8 }}>
+                "{selectedNote.sourceText}"
+              </div>
+            )}
+            <div style={{ fontSize: 13, color: 'var(--on-surface)', fontFamily: 'var(--font-body)', lineHeight: 1.6, marginBottom: 10 }}>
+              {selectedNote.content}
+            </div>
+            {parentDoc && (
+              <div style={{ fontSize: 11, color: 'var(--secondary)', fontFamily: 'var(--font-label)', marginBottom: 12 }}>
+                From: {parentDoc.title}
+              </div>
+            )}
+            <button className="small-btn primary-btn" onClick={() => onNavigate?.('notes')}>
+              Open in Notes
+            </button>
+          </div>
+        </aside>
+      );
+    }
+
     return (
       <aside className="focus-sidebar">
         <div className="focus-sidebar-header">

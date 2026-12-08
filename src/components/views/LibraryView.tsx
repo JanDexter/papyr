@@ -1,8 +1,7 @@
-import React, { Suspense, useEffect, useState } from 'react';
-import type { MouseEvent } from 'react';
+import React, { Suspense, useEffect, useState, type DragEvent, type MouseEvent } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { matchesQuery } from '../../lib/search';
-import { pickAndImportPdfs } from '../../lib/pickPdfs';
+import { importBrowserPdfFiles, pickAndImportPdfs } from '../../lib/pickPdfs';
 import { isTauri, type Document } from '../../api';
 import type { PdfSelectionInfo } from '../PDFJSViewer';
 import { CitationDraftPicker } from '../latex/CitationDraftPicker';
@@ -59,6 +58,30 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
   };
 
   const openFilePicker = () => pickAndImportPdfs(importPdf);
+  const [libraryDragging, setLibraryDragging] = useState(false);
+
+  const onLibraryDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri) return;
+    e.preventDefault();
+    if (!libraryDragging) setLibraryDragging(true);
+  };
+
+  const onLibraryDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri) return;
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setLibraryDragging(false);
+    }
+  };
+
+  const onLibraryDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (isTauri) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setLibraryDragging(false);
+    if (e.dataTransfer?.files?.length) {
+      void importBrowserPdfFiles(Array.from(e.dataTransfer.files), importPdf);
+    }
+  };
 
   const docs = documents.filter(d => matchesQuery(searchQuery, d.title, d.author, d.year));
 
@@ -69,7 +92,19 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
   if (!activeDocument) {
     return (
       <div className="canvas-content" style={{ flexDirection: 'row', overflow: 'hidden' }}>
-        <div className="library-view" style={{ flex: 1, overflowY: 'auto' }}>
+        <div
+          className="library-view"
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            outline: libraryDragging ? '2px dashed var(--accent-strong)' : undefined,
+            outlineOffset: -8,
+          }}
+          onDragEnter={onLibraryDragOver}
+          onDragOver={onLibraryDragOver}
+          onDragLeave={onLibraryDragLeave}
+          onDrop={onLibraryDrop}
+        >
           <header style={{ marginBottom: 40 }}>
             <h1 className="page-title" style={{ fontSize: '2.5rem' }}>Library Archive</h1>
             <p className="page-subtitle" style={{ fontSize: 16 }}>Upload PDF documents to start building your research library.</p>

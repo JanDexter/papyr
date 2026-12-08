@@ -98,8 +98,7 @@ function buildGraph(
 }
 
 export function KnowledgeGraphView({ onNavigate }: Props) {
-  const { documents, notes, searchQuery, setActiveDocument } = useAppStore();
-  const [activeNode, setActiveNode] = useState<string | null>(null);
+  const { documents, notes, searchQuery, setActiveDocument, activeGraphNodeId: activeNode, setActiveGraphNodeId: setActiveNode } = useAppStore();
   const [zoom, setZoom] = useState(100);
 
   const filteredDocs = useMemo(

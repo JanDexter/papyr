@@ -19,21 +19,48 @@ describe('FocusSidebar', () => {
     useAppStore.setState({
       citations: [],
       notes: [],
+      documents: [],
+      texProjects: [],
+      synthesis: null,
       aiMode: 'local',
       rightTab: 'citations',
       activeDocument: null,
+      activeGraphNodeId: null,
       searchQuery: '',
     });
   });
 
-  it('should render dashboard context view', () => {
-    render(<FocusSidebar activeView="dashboard" />);
+  it('should render dashboard context view without Radar placeholder and show LaTeX projects', async () => {
+    const onNavigate = vi.fn();
+    const setActiveTexProject = vi.fn();
+    useAppStore.setState({
+      texProjects: [{ id: 'p1', name: 'Thesis Draft', rootFile: 'main.tex', bibFile: 'references.bib', createdAt: '' }],
+      setActiveTexProject,
+    });
+    render(<FocusSidebar activeView="dashboard" onNavigate={onNavigate} />);
     expect(screen.getByText('Current Context')).toBeInTheDocument();
+    expect(screen.queryByText(/Radar/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Thesis Draft/ }));
+    expect(setActiveTexProject).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
+    expect(onNavigate).toHaveBeenCalledWith('latex');
   });
 
-  it('should render library view with Active Threads', () => {
-    render(<FocusSidebar activeView="library" />);
+  it('should render parsed synthesis threads in library Active Threads and navigate on click', async () => {
+    const onNavigate = vi.fn();
+    useAppStore.setState({
+      synthesis: {
+        content: JSON.stringify({
+          threads: [{ title: 'Privacy Architecture', summary: 'All notes emphasize local storage.' }],
+          synthesis: 'Overall summary',
+        }),
+        noteCount: 5,
+        generatedAt: '2026-12-08T00:00:00Z',
+      },
+    });
+    render(<FocusSidebar activeView="library" onNavigate={onNavigate} />);
     expect(screen.getByText('Active Threads')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Privacy Architecture/ }));
+    expect(onNavigate).toHaveBeenCalledWith('notes');
   });
 
   // The library sidebar's Upload Document button had no handler at all (#96).
@@ -55,9 +82,52 @@ describe('FocusSidebar', () => {
     expect(importPdf).toHaveBeenNthCalledWith(2, 'C:/papers/b.pdf');
   });
 
-  it('should render notes view with Citation Usage', () => {
+  it('should render notes view with real Source Document select and save linked context note', async () => {
+    const createNote = vi.fn(async () => ({ id: 'n-new' }));
+    useAppStore.setState({
+      documents: [
+        { id: 'doc-1', title: 'Attention Paper', author: 'Vaswani', year: 2017, filePath: '', indexedAt: '', contentHash: '', blobSyncedAt: null },
+      ],
+      createNote,
+    } as never);
     render(<FocusSidebar activeView="notes" />);
     expect(screen.getByText('Citation Usage')).toBeInTheDocument();
+    expect(screen.queryByText('Draft Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thesis v3')).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Source Document'), 'doc-1');
+    await userEvent.type(screen.getByPlaceholderText(/Detail how this supports/), 'Supports section 3');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Context' }));
+
+    expect(createNote).toHaveBeenCalledWith(expect.objectContaining({
+      docId: 'doc-1',
+      content: 'Supports section 3',
+    }));
+  });
+
+  it('should render selected document and note details in graph sidebar', async () => {
+    const onNavigate = vi.fn();
+    const setActiveDocument = vi.fn();
+    const doc = { id: 'd1', title: 'Graph Paper', author: 'Alice', year: 2025, filePath: '', indexedAt: '', contentHash: '', blobSyncedAt: null };
+    useAppStore.setState({
+      documents: [doc],
+      notes: [{ id: 'n1', highlightId: '', docId: 'd1', content: 'Key graph insight', sourceText: 'quote', aiGenerated: false, createdAt: '' }],
+      activeGraphNodeId: 'doc:d1',
+      setActiveDocument,
+    });
+
+    const { rerender } = render(<FocusSidebar activeView="graph" onNavigate={onNavigate} />);
+    expect(screen.getByText('Graph Paper')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open in Library' }));
+    expect(setActiveDocument).toHaveBeenCalledWith(doc);
+    expect(onNavigate).toHaveBeenCalledWith('library');
+
+    useAppStore.setState({ activeGraphNodeId: 'note:n1' });
+    rerender(<FocusSidebar activeView="graph" onNavigate={onNavigate} />);
+    expect(screen.getByText('Selected Note')).toBeInTheDocument();
+    expect(screen.getByText('Key graph insight')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open in Notes' }));
+    expect(onNavigate).toHaveBeenCalledWith('notes');
   });
 
   it('should render LaTeX view with tab bar', () => {

@@ -23,6 +23,24 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+export async function importBrowserPdfFiles(files: Iterable<File>, importPdf: ImportPdf): Promise<number> {
+  const pdfs = Array.from(files).filter(
+    f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf',
+  );
+  let imported = 0;
+  for (const file of pdfs) {
+    const doc = await importPdf(file.name).catch(e => { console.error('Import failed:', e); return null; });
+    if (!doc) continue;
+    if (api.storeFileBytes) {
+      await api.storeFileBytes(doc.id, new Uint8Array(await file.arrayBuffer()));
+    } else {
+      await api.storeFileData(doc.id, await fileToBase64(file));
+    }
+    imported++;
+  }
+  return imported;
+}
+
 export async function pickAndImportPdfs(importPdf: ImportPdf): Promise<void> {
   if (isTauri) {
     const { open } = await import('@tauri-apps/plugin-dialog');
@@ -46,15 +64,7 @@ export async function pickAndImportPdfs(importPdf: ImportPdf): Promise<void> {
   input.multiple = true;
   input.onchange = async () => {
     if (!input.files) return;
-    for (const file of Array.from(input.files)) {
-      const doc = await importPdf(file.name).catch(e => { console.error('Import failed:', e); return null; });
-      if (!doc) continue;
-      if (api.storeFileBytes) {
-        await api.storeFileBytes(doc.id, new Uint8Array(await file.arrayBuffer()));
-      } else {
-        await api.storeFileData(doc.id, await fileToBase64(file));
-      }
-    }
+    await importBrowserPdfFiles(Array.from(input.files), importPdf);
   };
   input.click();
 }
