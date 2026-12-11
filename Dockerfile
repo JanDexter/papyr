@@ -10,7 +10,7 @@
 # Built on Debian 12 Bookworm to match the distroless/cc-debian12 runtime's
 # glibc. Uses 100% pure-Rust crypto, HTTP, WebSocket and gzip crates so the
 # final image ships zero Node.js and zero shell.
-FROM rust:1.95.0-slim-bookworm AS relay-build
+FROM rust:1.100.1-slim-bookworm AS relay-build
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY papyr-core ./papyr-core
