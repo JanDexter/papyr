@@ -169,4 +169,26 @@ describe('CompileLogPanel', () => {
     expect(issueIcons[0].textContent).toBe('error');
     expect(issueIcons[1].textContent).toBe('warning');
   });
+
+  it('renders Explain button on errors and calls onExplainError without navigating', () => {
+    const mockView = mockEditorView(100);
+    const onExplainError = vi.fn();
+    const errEntry: CompileError = { line: 12, message: 'Undefined control sequence', type: 'error' };
+    const warnEntry: CompileError = { line: 15, message: 'Overfull hbox', type: 'warning' };
+
+    render(
+      <CompileLogPanel
+        {...baseProps}
+        errors={[errEntry, warnEntry]}
+        getView={() => mockView}
+        onExplainError={onExplainError}
+      />,
+    );
+
+    const explainButtons = screen.getAllByRole('button', { name: 'Explain' });
+    expect(explainButtons).toHaveLength(1);
+    fireEvent.click(explainButtons[0]);
+    expect(onExplainError).toHaveBeenCalledWith(errEntry);
+    expect(mockView.dispatch).not.toHaveBeenCalled();
+  });
 });

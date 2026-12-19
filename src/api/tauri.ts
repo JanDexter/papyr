@@ -3,8 +3,9 @@ import type { PapyrApi } from './PapyrApi';
 import type { Citation, CompileResult, Document, GoogleUser, Highlight, Note, ParsedMetadata, ProvenanceLink, Synthesis, TexProject } from './types';
 import { useAppStore } from '../store/useAppStore';
 import { getCompilationService } from '../compiler/CompilationService';
-import { base64ToBytes } from '../lib/localBlobStore';
+import { base64ToBytes, bytesToBase64 } from '../lib/localBlobStore';
 import { resolveCompileBackend, type CompileBackend } from './compileBackend';
+import { LocalAiTransportError, localChatCompletionStream } from './localAi';
 
 let nativeProbe: Promise<boolean> | undefined;
 
@@ -57,6 +58,12 @@ export const tauriApi: PapyrApi = {
   uploadDocumentBlob: (id, serverUrl, token) => invoke<string>('upload_document_blob', { id, serverUrl, token }),
   downloadDocumentBlob: (hash, serverUrl, token) => invoke<string>('download_document_blob', { hash, serverUrl, token }),
   parseDocumentMetadata: (id, serverUrl, token) => invoke<ParsedMetadata>('parse_document_metadata', { id, serverUrl, token }),
+  updateDocumentMetadata: (id, patch) => invoke<Document>('update_document_metadata', {
+    id,
+    title: patch.title ?? null,
+    author: patch.author ?? null,
+    year: patch.year ?? null,
+  }),
 
   listHighlights: (docId = null) => invoke<Highlight[]>('list_highlights', { docId }),
   createHighlight: (payload) => invoke<Highlight>('create_highlight', {
@@ -108,10 +115,20 @@ export const tauriApi: PapyrApi = {
   deleteCitation: (id) => invoke('delete_citation', { id }),
   exportBibtex: () => invoke<string>('export_bibtex'),
 
-  createTexProject: (name) => invoke<TexProject>('create_tex_project', { name }),
+  createTexProject: (name, imported) => invoke<TexProject>('create_tex_project', { name, ...imported }),
   listTexProjects: () => invoke<TexProject[]>('list_tex_projects'),
+  renameTexProject: (projectId, name) => invoke<TexProject>('rename_tex_project', { projectId, name }),
+  deleteTexProject: (projectId) => invoke('delete_tex_project', { projectId }),
   readTexFile: (projectId, filename) => invoke<string>('read_tex_file', { projectId, filename }),
   saveTexFile: (projectId, filename, content) => invoke('save_tex_file', { projectId, filename, content }),
+  saveTexBinaryFile: (projectId, filename, bytes) => invoke('save_tex_binary_file', {
+    projectId,
+    filename,
+    base64Data: bytesToBase64(bytes),
+  }),
+  readTexBinaryFile: async (projectId, filename) => base64ToBytes(
+    await invoke<string>('read_tex_binary_file', { projectId, filename }),
+  ),
   listTexFiles: (projectId) => invoke<string[]>('list_tex_files', { projectId }),
   createTexFile: (projectId, filename) => invoke<string>('create_tex_file', { projectId, filename }),
   deleteTexFile: (projectId, filename) => invoke('delete_tex_file', { projectId, filename }),
@@ -129,6 +146,26 @@ export const tauriApi: PapyrApi = {
   cleanTexAux: (projectId) => invoke<string[]>('clean_tex_aux', { projectId }),
 
   aiComplete: (params) => invoke<string>('ai_complete', { ...params }),
+  aiCompleteStream: async (params, onToken, signal) => {
+    if (params.mode === 'local') {
+      try {
+        return await localChatCompletionStream(
+          params.endpoint,
+          params.model ?? '',
+          params.prompt,
+          onToken,
+          signal,
+        );
+      } catch (err) {
+        if (signal?.aborted || !(err instanceof LocalAiTransportError)) throw err;
+        // Fallback through Tauri native command if browser fetch was blocked by CORS/CSP.
+      }
+    }
+    const text = await invoke<string>('ai_complete', { ...params });
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (text) onToken(text);
+    return text;
+  },
 
   getSynthesis: () => invoke<Synthesis | null>('get_synthesis'),
   saveSynthesis: (content, noteCount) => invoke<Synthesis>('save_synthesis', { content, noteCount }),

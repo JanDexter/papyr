@@ -12,7 +12,7 @@ const PDFJSViewer = React.lazy(() =>
 );
 
 export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (target: CitationDraftLocation) => void }) {
-  const { activeDocument, setActiveDocument, documents, importPdf, highlights, citations, texProjects, collabToken, uploadDocumentBlob, parseDocumentMetadata, searchQuery } = useAppStore();
+  const { activeDocument, setActiveDocument, documents, importPdf, highlights, citations, texProjects, collabToken, uploadDocumentBlob, parseDocumentMetadata, updateDocumentMetadata, searchQuery } = useAppStore();
   const [draftLookup, setDraftLookup] = useState<{ docId: string; keys: ReadonlySet<string> } | null>(null);
   const [pdfSelection, setPdfSelection] = useState<PdfSelectionInfo | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -21,6 +21,39 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
   const [parsingDocId, setParsingDocId] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [pdfZoom, setPdfZoom] = useState(100);
+  const [editingMetaDocId, setEditingMetaDocId] = useState<string | null>(null);
+  const [metaTitle, setMetaTitle] = useState('');
+  const [metaAuthor, setMetaAuthor] = useState('');
+  const [metaYear, setMetaYear] = useState('');
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  const beginEditMeta = (doc: Document) => {
+    setEditingMetaDocId(doc.id);
+    setMetaTitle(doc.title);
+    setMetaAuthor(doc.author);
+    setMetaYear(String(doc.year || ''));
+  };
+
+  const cancelEditMeta = () => {
+    setEditingMetaDocId(null);
+  };
+
+  const saveEditMeta = async (docId: string) => {
+    setSavingMeta(true);
+    try {
+      const parsedYear = Number.parseInt(metaYear.trim(), 10);
+      await updateDocumentMetadata(docId, {
+        title: metaTitle,
+        author: metaAuthor,
+        year: Number.isFinite(parsedYear) && parsedYear > 0 ? parsedYear : undefined,
+      });
+      setEditingMetaDocId(null);
+    } catch (err) {
+      console.error('Update metadata failed:', err);
+    } finally {
+      setSavingMeta(false);
+    }
+  };
 
   // Reset to page 1 and drop any pending selection when switching documents
   // — otherwise a doc with fewer pages than the last one could be left on
@@ -154,16 +187,81 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
             <div className="doc-grid">
               {docs.map(doc => (
                 <div key={doc.id} className="doc-card">
-                  <div className="doc-card-type">
-                    <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--accent)' }}>picture_as_pdf</span>
-                    PDF Document
+                  <div className="doc-card-type" style={{ justifyContent: 'space-between' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 14, color: 'var(--accent)' }}>picture_as_pdf</span>
+                      PDF Document
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-action"
+                      aria-label="Edit metadata"
+                      title="Edit metadata"
+                      onClick={(e) => { e.stopPropagation(); beginEditMeta(doc); }}
+                      style={{ padding: 2 }}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 14 }}>edit</span>
+                    </button>
                   </div>
-                  <h3 className="doc-card-title">
-                    <button className="doc-card-open" onClick={() => setActiveDocument(doc)}>{doc.title}</button>
-                  </h3>
-                  <p className="doc-card-desc" style={{ fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.6 }}>
-                    {doc.author}
-                  </p>
+                  {editingMetaDocId === doc.id ? (
+                    <form
+                      onSubmit={(e) => { e.preventDefault(); void saveEditMeta(doc.id); }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}
+                    >
+                      <input
+                        type="text"
+                        aria-label="Document title"
+                        placeholder="Title"
+                        value={metaTitle}
+                        onChange={e => setMetaTitle(e.target.value)}
+                        style={{
+                          padding: '5px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                          background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+                        }}
+                      />
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                          type="text"
+                          aria-label="Document author"
+                          placeholder="Author"
+                          value={metaAuthor}
+                          onChange={e => setMetaAuthor(e.target.value)}
+                          style={{
+                            flex: 1, minWidth: 0, padding: '5px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                            background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+                          }}
+                        />
+                        <input
+                          type="number"
+                          aria-label="Document year"
+                          placeholder="Year"
+                          value={metaYear}
+                          onChange={e => setMetaYear(e.target.value)}
+                          style={{
+                            width: 72, padding: '5px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                            background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        <button type="button" className="small-btn ghost-btn" onClick={cancelEditMeta} disabled={savingMeta}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="small-btn primary-btn" disabled={savingMeta}>
+                          {savingMeta ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <h3 className="doc-card-title">
+                        <button className="doc-card-open" onClick={() => setActiveDocument(doc)}>{doc.title}</button>
+                      </h3>
+                      <p className="doc-card-desc" style={{ fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--on-surface-variant)', lineHeight: 1.6 }}>
+                        {doc.author}{doc.year ? ` · ${doc.year}` : ''}
+                      </p>
+                    </>
+                  )}
                   <div className="doc-card-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span className="doc-date">Added {new Date(doc.indexedAt).toLocaleDateString()}</span>
                     {collabToken && (
@@ -256,9 +354,18 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
             </button>
           </div>
           <div className="pdf-toolbar-right">
-            <span style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--on-surface-variant)', marginRight: 8 }}>
-              {(activeDocument as any).title}
+            <span style={{ fontFamily: 'var(--font-label)', fontSize: 12, color: 'var(--on-surface-variant)', marginRight: 6 }}>
+              {activeDocument.title}
             </span>
+            <button
+              type="button"
+              className="pdf-nav-btn"
+              aria-label="Edit metadata"
+              title="Edit metadata"
+              onClick={() => editingMetaDocId === activeDocument.id ? cancelEditMeta() : beginEditMeta(activeDocument)}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 15 }}>edit</span>
+            </button>
             <button className="pdf-nav-btn" onClick={() => setPdfZoom(z => Math.max(50, z - 10))} title="Zoom out">
               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>zoom_out</span>
             </button>
@@ -268,6 +375,51 @@ export function LibraryView({ onOpenCitationDraft }: { onOpenCitationDraft?: (ta
             </button>
           </div>
         </div>
+        {editingMetaDocId === activeDocument.id && (
+          <form
+            onSubmit={(e) => { e.preventDefault(); void saveEditMeta(activeDocument.id); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px',
+              background: 'var(--surface-container-low)', borderBottom: 'var(--ghost-border)',
+            }}
+          >
+            <input
+              type="text"
+              aria-label="Document title"
+              placeholder="Title"
+              value={metaTitle}
+              onChange={e => setMetaTitle(e.target.value)}
+              style={{
+                flex: 2, minWidth: 0, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+              }}
+            />
+            <input
+              type="text"
+              aria-label="Document author"
+              placeholder="Author"
+              value={metaAuthor}
+              onChange={e => setMetaAuthor(e.target.value)}
+              style={{
+                flex: 1, minWidth: 0, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+              }}
+            />
+            <input
+              type="number"
+              aria-label="Document year"
+              placeholder="Year"
+              value={metaYear}
+              onChange={e => setMetaYear(e.target.value)}
+              style={{
+                width: 72, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: 'var(--ghost-border)',
+                background: 'var(--surface-container-lowest)', color: 'var(--on-surface)', fontSize: 12,
+              }}
+            />
+            <button type="button" className="small-btn ghost-btn" onClick={cancelEditMeta} disabled={savingMeta}>Cancel</button>
+            <button type="submit" className="small-btn primary-btn" disabled={savingMeta}>{savingMeta ? 'Saving…' : 'Save'}</button>
+          </form>
+        )}
 
         {/* Page */}
         <div className="pdf-canvas-wrapper" onClick={() => setPdfSelection(null)}>

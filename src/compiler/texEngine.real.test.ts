@@ -173,6 +173,15 @@ describe.skipIf(!treeDir)('real pdfTeX engine', () => {
     expect(await pdfText(result.pdf!)).toContain('hello-from-subdir');
   }, 120_000);
 
+  it('compiles an imported project with a nested root and a top-level bibliography', async () => {
+    const result = await compileWithEngine(channel, request({
+      'source/paper.tex': ARTICLE,
+      'refs.bib': BIB,
+    }, 'source/paper.tex'), opts);
+    expect(result.errors.filter(e => e.type === 'error')).toEqual([]);
+    expect(await pdfText(result.pdf!)).toContain('Addison-Wesley');
+  }, 120_000);
+
   it('sets Times, the Base 35 fonts publisher classes use, from the tree', async () => {
     // Without the generated map entries pdfTeX stops at the end of the run
     // with "Font ptmr8r not found", after a clean log, and crashes.

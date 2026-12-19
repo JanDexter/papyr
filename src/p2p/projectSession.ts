@@ -18,6 +18,7 @@
  * needs no changes.
  */
 import * as Y from 'yjs';
+import { isBinaryAssetName } from '../lib/projectZip';
 import { Awareness } from 'y-protocols/awareness';
 import { parseCapability } from './capability';
 import { SecureSyncClient, type SecureSyncStatus } from './SecureSyncClient';
@@ -101,6 +102,7 @@ export class SecureProjectSession {
   private pending: readonly Uint8Array[] = [];
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private mirrorQueue: Promise<void> = Promise.resolve();
   private mirrored = new Map<string, string>();
   /** Lower-cased name -> the spelling this device accepted first (#101). */
   private canonical = new Map<string, string>();
@@ -221,7 +223,9 @@ export class SecureProjectSession {
    * first on this device wins and the twin is left out (#101).
    */
   fileNames(): string[] {
-    const names = Array.from(this.files.keys()).filter(isSafeFilename).sort();
+    // Older peers may have registered an asset as empty Y.Text. Never
+    // mirror that placeholder over the original bytes on this device.
+    const names = Array.from(this.files.keys()).filter(n => isSafeFilename(n) && !isBinaryAssetName(n)).sort();
     const present = new Set(names);
     for (const [key, owner] of this.canonical) if (!present.has(owner)) this.canonical.delete(key);
     const out: string[] = [];
@@ -252,7 +256,7 @@ export class SecureProjectSession {
 
   /** Registers a file and, if it is new to the room, its content. Editors only. */
   addFile(filename: string, content = ''): void {
-    if (!this.canWrite || !isSafeFilename(filename)) return;
+    if (!this.canWrite || !isSafeFilename(filename) || isBinaryAssetName(filename)) return;
     const twin = this.caseTwinOf(filename);
     if (twin) {
       console.warn(`[secure] not adding "${filename}": the project already has "${twin}" (#101)`);
@@ -337,7 +341,14 @@ export class SecureProjectSession {
    * are not copied locally, and the snapshot says so rather than failing
    * silently (#101).
    */
-  async mirrorNow(): Promise<void> {
+  mirrorNow(): Promise<void> {
+    // A final flush during deletion must wait for any earlier disk writes.
+    const next = this.mirrorQueue.then(() => this.writeMirror());
+    this.mirrorQueue = next.catch(() => {});
+    return next;
+  }
+
+  private async writeMirror(): Promise<void> {
     if (!this.state.synced) return; // a half-replayed doc is not worth writing
     let files = 0;
     let bytes = 0;

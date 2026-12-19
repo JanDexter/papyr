@@ -7,6 +7,9 @@
  */
 import { api, isTauri } from '../api';
 import type { Document } from '../api/types';
+import { base64ToBytes } from './localBlobStore';
+import { extractLocalPdfMetadata } from './pdfMetadata';
+import { useAppStore } from '../store/useAppStore';
 
 type ImportPdf = (pathOrName: string) => Promise<Document>;
 
@@ -23,6 +26,23 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+async function applyLocalMetadata(docId: string, bytes: Uint8Array): Promise<void> {
+  const parsed = await extractLocalPdfMetadata(bytes).catch(() => null);
+  if (!parsed) return;
+  const patch: { title?: string; author?: string; year?: number } = {};
+  if (parsed.title) patch.title = parsed.title;
+  if (parsed.author) patch.author = parsed.author;
+  if (parsed.year) patch.year = parsed.year;
+  if (Object.keys(patch).length === 0) return;
+
+  const updater = useAppStore.getState().updateDocumentMetadata;
+  if (typeof updater === 'function') {
+    await updater(docId, patch).catch(() => {});
+  } else {
+    await api.updateDocumentMetadata(docId, patch).catch(() => {});
+  }
+}
+
 export async function importBrowserPdfFiles(files: Iterable<File>, importPdf: ImportPdf): Promise<number> {
   const pdfs = Array.from(files).filter(
     f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf',
@@ -31,11 +51,13 @@ export async function importBrowserPdfFiles(files: Iterable<File>, importPdf: Im
   for (const file of pdfs) {
     const doc = await importPdf(file.name).catch(e => { console.error('Import failed:', e); return null; });
     if (!doc) continue;
+    const bytes = new Uint8Array(await file.arrayBuffer());
     if (api.storeFileBytes) {
-      await api.storeFileBytes(doc.id, new Uint8Array(await file.arrayBuffer()));
+      await api.storeFileBytes(doc.id, bytes);
     } else {
       await api.storeFileData(doc.id, await fileToBase64(file));
     }
+    await applyLocalMetadata(doc.id, bytes);
     imported++;
   }
   return imported;
@@ -51,7 +73,13 @@ export async function pickAndImportPdfs(importPdf: ImportPdf): Promise<void> {
     if (!selected) return;
     const paths = Array.isArray(selected) ? selected : [selected];
     for (const path of paths) {
-      await importPdf(path).catch(e => console.error('Import failed:', e));
+      const doc = await importPdf(path).catch(e => { console.error('Import failed:', e); return null; });
+      if (doc) {
+        const b64 = await api.readPdfBytes(doc.id).catch(() => '');
+        if (b64) {
+          await applyLocalMetadata(doc.id, base64ToBytes(b64));
+        }
+      }
     }
     return;
   }

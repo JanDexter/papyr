@@ -25,9 +25,10 @@ interface CompileLogPanelProps {
   /** Returns the current EditorView instance (if any) for click-to-navigate. */
   getView: () => EditorView | null;
   onClose: () => void;
+  onExplainError?: (entry: CompileError) => void;
 }
 
-export function CompileLogPanel({ errors, rawLog, getView, onClose }: CompileLogPanelProps) {
+export function CompileLogPanel({ errors, rawLog, getView, onClose, onExplainError }: CompileLogPanelProps) {
   const [activeTab, setActiveTab] = useState<LogTab>('structured');
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
 
@@ -145,6 +146,7 @@ export function CompileLogPanel({ errors, rawLog, getView, onClose }: CompileLog
             highlightedIndex={highlightedIndex}
             isClickable={isClickable}
             onEntryClick={handleEntryClick}
+            onExplainError={onExplainError}
           />
         ) : (
           <RawLogView rawLog={rawLog} />
@@ -161,9 +163,10 @@ interface StructuredViewProps {
   highlightedIndex: number | null;
   isClickable: (entry: CompileError) => boolean;
   onEntryClick: (entry: CompileError, index: number) => void;
+  onExplainError?: (entry: CompileError) => void;
 }
 
-function StructuredView({ entries, highlightedIndex, isClickable, onEntryClick }: StructuredViewProps) {
+function StructuredView({ entries, highlightedIndex, isClickable, onEntryClick, onExplainError }: StructuredViewProps) {
   if (entries.length === 0) {
     return (
       <div style={{ padding: 16, color: 'var(--tertiary)', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
@@ -240,6 +243,21 @@ function StructuredView({ entries, highlightedIndex, isClickable, onEntryClick }
                 </div>
               )}
             </div>
+            {isError && onExplainError && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onExplainError(entry); }}
+                title="Ask AI to explain and fix this error"
+                style={{
+                  flexShrink: 0, padding: '2px 8px', borderRadius: 'var(--r-sm)',
+                  border: 'var(--ghost-border)', background: 'var(--surface-container-lowest)',
+                  color: 'var(--accent)', fontFamily: 'var(--font-label)', fontSize: 11,
+                  fontWeight: 600, cursor: 'pointer',
+                }}
+              >
+                Explain
+              </button>
+            )}
           </div>
         );
       })}

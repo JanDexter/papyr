@@ -261,27 +261,7 @@ pub async fn parse_document_metadata(
 
     {
         let conn = state.0.lock().map_err(|e| e.to_string())?;
-        if let Some(title) = parsed.title.as_deref().filter(|s| !s.is_empty()) {
-            conn.execute(
-                "UPDATE documents SET title = ?1 WHERE id = ?2",
-                rusqlite::params![title, id],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        if let Some(author) = parsed.author.as_deref().filter(|s| !s.is_empty()) {
-            conn.execute(
-                "UPDATE documents SET author = ?1 WHERE id = ?2",
-                rusqlite::params![author, id],
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        if let Some(year) = parsed.year {
-            conn.execute(
-                "UPDATE documents SET year = ?1 WHERE id = ?2",
-                rusqlite::params![year, id],
-            )
-            .map_err(|e| e.to_string())?;
-        }
+        update_document_metadata_in_db(&conn, &id, parsed.title.as_deref(), parsed.author.as_deref(), parsed.year)?;
     }
 
     Ok(parsed)
@@ -317,6 +297,44 @@ pub async fn download_document_blob(
     std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
 
     Ok(dest.to_string_lossy().to_string())
+}
+
+pub(crate) fn update_document_metadata_in_db(
+    conn: &rusqlite::Connection,
+    id: &str,
+    title: Option<&str>,
+    author: Option<&str>,
+    year: Option<i64>,
+) -> Result<Document, String> {
+    conn.execute(
+        "UPDATE documents SET title = COALESCE(?1, title), author = COALESCE(?2, author), year = COALESCE(?3, year) WHERE id = ?4",
+        rusqlite::params![
+            title.map(str::trim).filter(|s| !s.is_empty()),
+            author.map(str::trim).filter(|s| !s.is_empty()),
+            year.filter(|&y| y > 0),
+            id,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    conn.query_row(
+        "SELECT id, title, author, year, file_path, indexed_at, content_hash, blob_synced_at FROM documents WHERE id = ?1",
+        rusqlite::params![id],
+        row_to_document,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_document_metadata(
+    id: String,
+    title: Option<String>,
+    author: Option<String>,
+    year: Option<i64>,
+    state: State<DbState>,
+) -> Result<Document, String> {
+    let conn = state.0.lock().map_err(|e| e.to_string())?;
+    update_document_metadata_in_db(&conn, &id, title.as_deref(), author.as_deref(), year)
 }
 
 #[cfg(test)]
@@ -415,4 +433,43 @@ mod tests {
         let result = insert_document(&conn, "doc1", "Second", "B", 2024, "/b.pdf", "2024-01-02", "");
         assert!(result.is_err(), "PRIMARY KEY should reject duplicate id");
     }
+
+    #[test]
+    fn updates_document_metadata_preserving_unspecified_fields() {
+        let conn = test_db();
+        insert_document(&conn, "doc1", "Orig Title", "Unknown", 2026, "/a.pdf", "2026-01-01", "").unwrap();
+
+        let updated = update_document_metadata_in_db(
+            &conn,
+            "doc1",
+            Some("  Cleaned Paper Title  "),
+            Some("Ada Lovelace"),
+            Some(2024),
+        )
+        .unwrap();
+        assert_eq!(updated.title, "Cleaned Paper Title");
+        assert_eq!(updated.author, "Ada Lovelace");
+        assert_eq!(updated.year, 2024);
+
+        let partial = update_document_metadata_in_db(&conn, "doc1", None, Some("Grace Hopper"), None).unwrap();
+        assert_eq!(partial.title, "Cleaned Paper Title");
+        assert_eq!(partial.author, "Grace Hopper");
+        assert_eq!(partial.year, 2024);
+    }
+    #[test]
+    fn metadata_update_is_atomic_when_a_field_is_rejected() {
+        let conn = test_db();
+        insert_document(&conn, "doc1", "Original", "Original Author", 2024, "/a.pdf", "2024-01-01", "").unwrap();
+        conn.execute_batch("CREATE TRIGGER reject_author BEFORE UPDATE OF author ON documents WHEN NEW.author = 'Rejected' BEGIN SELECT RAISE(ABORT, 'invalid author'); END;").unwrap();
+        assert!(update_document_metadata_in_db(&conn, "doc1", Some("Changed"), Some("Rejected"), Some(2025)).is_err());
+        let doc = query_documents(&conn).unwrap().remove(0);
+        assert_eq!(doc.title, "Original");
+        assert_eq!(doc.author, "Original Author");
+        assert_eq!(doc.year, 2024);
+        let unchanged = update_document_metadata_in_db(&conn, "doc1", Some(" "), Some(""), Some(0)).unwrap();
+        assert_eq!(unchanged.title, "Original");
+        assert_eq!(unchanged.author, "Original Author");
+        assert_eq!(unchanged.year, 2024);
+    }
+
 }

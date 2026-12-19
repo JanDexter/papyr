@@ -36,18 +36,7 @@ pub fn export_workspace(
     for (id, name) in &projects {
         let dir = project_dir(&app, id)?;
         let safe_name = sanitize_zip_segment(name);
-        let entries = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
-        for entry in entries {
-            let entry = entry.map_err(|e| e.to_string())?;
-            if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
-                continue;
-            }
-            let file_name = entry.file_name().to_string_lossy().to_string();
-            let contents = std::fs::read(entry.path()).map_err(|e| e.to_string())?;
-            zip.start_file(format!("tex/{}/{}", safe_name, file_name), options)
-                .map_err(|e| e.to_string())?;
-            zip.write_all(&contents).map_err(|e| e.to_string())?;
-        }
+        write_project_files(&mut zip, &dir, &format!("tex/{}", safe_name), options)?;
     }
 
     let notes: Vec<(String, String, String, String)> = {
@@ -113,5 +102,62 @@ fn sanitize_zip_segment(name: &str) -> String {
         "untitled".to_string()
     } else {
         trimmed.to_string()
+    }
+}
+
+/// Walk only real directories/files. Never follow a link outside the project.
+fn write_project_files<W: std::io::Write + std::io::Seek>(
+    zip: &mut zip::ZipWriter<W>,
+    dir: &std::path::Path,
+    prefix: &str,
+    options: SimpleFileOptions,
+) -> Result<(), String> {
+    if std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?.file_type().is_symlink() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        if kind.is_symlink() { continue; }
+        let name = entry.file_name();
+        let name = name.to_str().ok_or("Project filename is not valid UTF-8")?;
+        // Backslashes also separate paths in ZIP consumers on Windows.
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':']) {
+            return Err(format!("Unsafe project filename: {}", name));
+        }
+        let path = format!("{}/{}", prefix, name);
+        if kind.is_dir() {
+            write_project_files(zip, &entry.path(), &path, options)?;
+        } else if kind.is_file() {
+            zip.start_file(path, options).map_err(|e| e.to_string())?;
+            zip.write_all(&std::fs::read(entry.path()).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Read};
+
+    #[test]
+    fn export_preserves_nested_binary_project_files() {
+        let dir = std::env::temp_dir().join(format!("papyr-export-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("figures/nested")).unwrap();
+        std::fs::write(dir.join("main.tex"), b"main").unwrap();
+        let binary = [0, 255, 128, 1];
+        std::fs::write(dir.join("figures/nested/plot.png"), binary).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(std::env::temp_dir(), dir.join("external")).unwrap();
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        write_project_files(&mut writer, &dir, "tex/Test", SimpleFileOptions::default()).unwrap();
+        let mut archive = zip::ZipArchive::new(writer.finish().unwrap()).unwrap();
+        assert_eq!(archive.len(), 2);
+        let mut actual = Vec::new();
+        archive.by_name("tex/Test/figures/nested/plot.png").unwrap().read_to_end(&mut actual).unwrap();
+        assert_eq!(actual, binary);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

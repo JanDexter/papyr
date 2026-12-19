@@ -73,6 +73,7 @@ describe('fileBackend', () => {
     readProjectFile.mockRejectedValue(new Error('404'));
     const backend = fileBackend('server-1', null)!;
     expect(await backend.read('missing.tex')).toBe('');
+    await expect(backend.readForExport('missing.tex')).rejects.toThrow('404');
   });
 
   it('creates a server file by writing it empty', async () => {

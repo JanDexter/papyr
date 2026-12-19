@@ -16,11 +16,14 @@ import { SyncClient } from '../../collab/SyncClient';
 import { texRoomId } from '../../collab/workspaceApi';
 import { authToken, canWrite } from '../../api/projects';
 import { fileBackend, DEFAULT_FILES } from '../../editor/projectFiles';
-import { editSource } from '../../editor/commands';
+import { buildFigure, editSource } from '../../editor/commands';
+import { buildProjectZip, isBinaryAssetName, parseProjectZip } from '../../lib/projectZip';
 import { enableCitationLinks } from '../../editor/citationLinks';
 import { richTextMode } from '../../editor/visual/richText';
+import { createLatexCompletionSource } from '../../editor/latexCompletions';
 import 'katex/dist/katex.min.css';
 import { EditorToolbar } from '../latex/EditorToolbar';
+import { DocumentOutline } from '../latex/DocumentOutline';
 import { DocumentSettingsPanel } from '../latex/DocumentSettingsPanel';
 import { PresenceBar } from '../latex/PresenceBar';
 import { EngineStatusIndicator } from '../latex/EngineStatusIndicator';
@@ -78,32 +81,6 @@ function nameToColor(name: string): { color: string; colorLight: string } {
   }
   const idx = Math.abs(hash) % USER_COLORS.length;
   return USER_COLORS[idx];
-}
-
-const LATEX_COMPLETIONS = [
-  { label: '\\section{}', type: 'keyword' },
-  { label: '\\subsection{}', type: 'keyword' },
-  { label: '\\cite{}', type: 'function', detail: 'Citation' },
-  { label: '\\ref{}', type: 'function' },
-  { label: '\\label{}', type: 'function' },
-  { label: '\\textbf{}', type: 'function' },
-  { label: '\\textit{}', type: 'function' },
-  { label: '\\begin{figure}', type: 'keyword' },
-  { label: '\\begin{table}', type: 'keyword' },
-  { label: '\\begin{equation}', type: 'keyword' },
-  { label: '\\footnote{}', type: 'function' },
-  { label: '\\printbibliography', type: 'keyword' },
-  { label: '\\maketitle', type: 'keyword' },
-  { label: '\\tableofcontents', type: 'keyword' },
-];
-
-function latexAC(ctx: any) {
-  const word = ctx.matchBefore(/\\[\w]*/);
-  if (!word || (word.from === word.to && !ctx.explicit)) return null;
-  const citCompletions = useAppStore.getState().citations.map(c => ({
-    label: `\\cite{${c.bibtexKey}}`, type: 'function', detail: `${c.author}, ${c.year}`,
-  }));
-  return { from: word.from, options: [...LATEX_COMPLETIONS, ...citCompletions] };
 }
 
 export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
@@ -226,7 +203,8 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   }, []);
 
   const [projectFileList, setProjectFileList] = React.useState<string[]>(['main.tex', 'references.bib']);
-  const [activeFile, setActiveFile] = React.useState(citationDraftTarget?.file ?? 'main.tex');
+  const rootFile = activeSharedProjectId ? 'main.tex' : activeTexProject?.rootFile || 'main.tex';
+  const [activeFile, setActiveFile] = React.useState(citationDraftTarget?.file ?? rootFile);
   const [fileTreeOpen, setFileTreeOpen] = React.useState(() => window.innerWidth > 1100);
   useEffect(() => {
     const compact = window.matchMedia?.('(max-width: 1100px)');
@@ -236,9 +214,22 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     return () => compact.removeEventListener('change', onChange);
   }, []);
   const [showLogs, setShowLogs] = React.useState(false);
+  const [autoCompile, setAutoCompile] = React.useState(false);
+  const bibSourceRef = useRef('');
+  const lastTextFileRef = useRef(rootFile);
+  const assetInputRef = useRef<HTMLInputElement>(null);
+  const zipInputRef = useRef<HTMLInputElement>(null);
+  const [outlineDragging, setOutlineDragging] = React.useState(false);
+  const [binaryPreview, setBinaryPreview] = React.useState<{
+    filename: string;
+    size: number;
+    url: string | null;
+  } | null>(null);
   const [creatingFile, setCreatingFile] = React.useState(false);
   const [newFileName, setNewFileName] = React.useState('');
   const [newFileError, setNewFileError] = React.useState<string | null>(null);
+  const [zipBusy, setZipBusy] = React.useState(false);
+  const [fileError, setFileError] = React.useState<string | null>(null);
   const [docSettingsOpen, setDocSettingsOpen] = React.useState(false);
   /**
    * Whether a compilation has actually run in this session.
@@ -279,6 +270,24 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   const visualCompartmentRef = useRef(new Compartment());
   const readOnlyCompartmentRef = useRef(new Compartment());
   const collabActiveRef = useRef(false);
+  // The editor remains mounted while an asset is previewed or another
+  // project loads. Only write the buffer back to the file that supplied it.
+  const loadedText = useRef<{
+    backend: NonNullable<typeof files>; name: string; saved: string; secure?: boolean;
+  } | null>(null);
+  const flushEditor = useCallback(async () => {
+    const source = loadedText.current;
+    const view = viewRef.current;
+    if (!source || !view || view.state.readOnly || isBinaryAssetName(source.name)) return;
+    if (source.secure && collabActiveRef.current) return;
+    const content = view.state.doc.toString();
+    if (source.saved === content) return;
+    await source.backend.save(source.name, content);
+    source.saved = content;
+    if (view === viewRef.current && source === loadedText.current && view.state.doc.toString() !== content) {
+      throw new Error('The document changed while saving. Please try again.');
+    }
+  }, []);
   const syncClientRef = useRef<SyncClient | null>(null);
   // Held in state, not a ref, so PresenceBar re-subscribes when the room
   // changes (switching file or project rebuilds the awareness instance).
@@ -342,8 +351,15 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   useEffect(() => {
     if (!files) return;
     let cancelled = false;
+    setFileError(null);
     const initialFile = citationDraftTarget?.projectId === activeTexProject?.id && citationDraftTarget
-      ? citationDraftTarget.file : 'main.tex';
+      ? citationDraftTarget.file : rootFile;
+    activeFileRef.current = initialFile;
+    lastTextFileRef.current = rootFile;
+    setBinaryPreview(previous => {
+      if (previous?.url) URL.revokeObjectURL(previous.url);
+      return null;
+    });
     files.list()
       .then(list => {
         if (!cancelled) setProjectFileList(list.length > 0 ? list : DEFAULT_FILES);
@@ -351,19 +367,35 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
       .catch(() => {});
     files.read(initialFile)
       .then(content => {
-        if (cancelled) return;
+        if (cancelled || activeFileRef.current !== initialFile) return;
         // Collab binding owns the doc's content once active for this file
         // (see the sync effect below) — a plain-text replace here would
         // fight with the Y.Text driving the same CodeMirror instance.
         if (viewRef.current && !collabActiveRef.current) {
           const len = viewRef.current.state.doc.length;
           viewRef.current.dispatch({ changes: { from: 0, to: len, insert: content } });
+          loadedText.current = { backend: files, name: initialFile, saved: viewRef.current.state.doc.toString() };
         }
         setInitialFileBackend(files);
       })
-      .catch(() => {});
+      .catch(e => {
+        if (!cancelled) setFileError(`Could not open ${initialFile}. ${e instanceof Error ? e.message : String(e)}`);
+      });
+    const bibName = activeSharedProjectId ? 'references.bib' : activeTexProject?.bibFile || 'references.bib';
+    bibSourceRef.current = '';
+    files.read(bibName)
+      .then(bib => { if (!cancelled) bibSourceRef.current = bib; })
+      .catch(() => { if (!cancelled) bibSourceRef.current = ''; });
     setActiveFile(initialFile);
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // Navigation outside the switcher can also unmount the editor.
+      const projects = useAppStore.getState().texProjects;
+      if (activeSharedProjectId || projects.some(p => p.id === activeTexProject?.id)) {
+        void flushEditor().catch(console.error);
+      }
+      loadedText.current = null;
+    };
   }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pointer position → pane size. Each of these is handed to a <Resizer>,
@@ -434,20 +466,19 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
    * if it only exists locally. Without this step there is no project id to
    * hang membership off, so nothing could be shared.
    */
-  /** Every file's content, with the open file taken from the editor rather
-   * than the last save, so a collaborator opens what is actually on screen. */
+  /** Rooms carry text only. Never turn an unreadable file into an empty one. */
   const collectFiles = useCallback(async () => {
-    const files: Record<string, string> = {};
+    if (!files || initialFileBackend !== files) throw new Error('Wait for this project to finish loading.');
+    const contents: Record<string, string> = {};
+    const current = activeFileRef.current;
     const liveText = viewRef.current?.state.doc.toString();
-    for (const name of projectFileList) {
-      if (name === activeFileRef.current && liveText !== undefined) {
-        files[name] = liveText;
-      } else {
-        files[name] = await filesRef.current?.read(name).catch(() => '') ?? '';
-      }
+    await flushEditor();
+    for (const name of await files.list()) {
+      if (isBinaryAssetName(name)) continue;
+      contents[name] = name === current && liveText !== undefined ? liveText : await files.read(name);
     }
-    return files;
-  }, [projectFileList]);
+    return contents;
+  }, [files, initialFileBackend, flushEditor]);
 
   const handleShare = useCallback(async () => {
     setShareError(null);
@@ -483,26 +514,207 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     }
   };
 
-  const switchFile = async (newFile: string) => {
-    if (newFile === activeFile) return;
+  const switchFile = async (newFile: string, reload = false) => {
+    if (!reload && newFile === activeFileRef.current) return true;
     const backend = filesRef.current;
-    // When collaboration is active, the binding effect (keyed on activeFile)
-    // takes over loading/binding content for newFile via its own room; a
-    // manual dispatch here would race it.
+    const prevWasBinary = isBinaryAssetName(activeFileRef.current);
+    const nextIsBinary = isBinaryAssetName(newFile);
     const collabWillHandle = collabActiveRef.current;
-    if (viewRef.current && backend) {
-      const currentContent = viewRef.current.state.doc.toString();
-      await backend.save(activeFileRef.current, currentContent).catch(() => {});
-      if (activeFileRef.current === 'main.tex') setEditorContent(currentContent);
+    const previous = activeFileRef.current;
+    const previousDoc = viewRef.current?.state.doc;
+    const canReplaceBuffer = () => {
+      if (backend !== filesRef.current || previous !== activeFileRef.current || !viewRef.current) return false;
+      if (!collabWillHandle && previousDoc !== viewRef.current.state.doc) {
+        setFileError('The document changed while opening the file. Please try again.');
+        return false;
+      }
+      return true;
+    };
 
-      if (!collabWillHandle) {
-        const newContent = await backend.read(newFile).catch(() => '');
+    if (!prevWasBinary && activeFileRef.current) {
+      lastTextFileRef.current = activeFileRef.current;
+    }
+
+    if (viewRef.current && backend && !prevWasBinary) {
+      const currentContent = viewRef.current.state.doc.toString();
+      if (activeFileRef.current.endsWith('.bib')) {
+        bibSourceRef.current = currentContent;
+      }
+      try {
+        await flushEditor();
+      } catch (e) {
+        setFileError(`Could not save ${activeFileRef.current}. ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      }
+      if (activeFileRef.current === rootFile) setEditorContent(currentContent);
+    }
+
+    if (nextIsBinary) {
+      const project = activeTexProjectRef.current;
+      const bytes = project ? await api.readTexBinaryFile(project.id, newFile).catch(() => new Uint8Array(0)) : new Uint8Array(0);
+      if (!canReplaceBuffer()) return false;
+      loadedText.current = null;
+      const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(newFile);
+      const mime = newFile.toLowerCase().endsWith('.svg')
+        ? 'image/svg+xml'
+        : newFile.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : 'image/jpeg';
+      const url = isImage && bytes.byteLength > 0
+        ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
+        : null;
+      setBinaryPreview(prev => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { filename: newFile, size: bytes.byteLength, url };
+      });
+    } else {
+      if (viewRef.current && backend && !collabWillHandle) {
+        const currentContent = viewRef.current.state.doc.toString();
+        let newContent: string;
+        try {
+          newContent = await backend.read(newFile);
+        } catch (e) {
+          setFileError(`Could not open ${newFile}. ${e instanceof Error ? e.message : String(e)}`);
+          return false;
+        }
+        if (!canReplaceBuffer()) return false;
+        if (newFile.endsWith('.bib')) bibSourceRef.current = newContent;
         viewRef.current.dispatch({
           changes: { from: 0, to: currentContent.length, insert: newContent },
         });
+        loadedText.current = { backend, name: newFile, saved: viewRef.current.state.doc.toString() };
+      }
+      setBinaryPreview(prev => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return null;
+      });
+    }
+    activeFileRef.current = newFile;
+    setInitialFileBackend(backend);
+    setActiveFile(newFile);
+    return true;
+  };
+
+  useEffect(() => () => {
+    setBinaryPreview(prev => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }, []);
+
+  const uploadProjectAssets = async (droppedFiles: Iterable<File>) => {
+    const project = activeTexProjectRef.current;
+    const backend = filesRef.current;
+    if (!project || !backend) return;
+    setFileError(null);
+    if (readOnly) {
+      setFileError('This project is read-only.');
+      return;
+    }
+    const failures: string[] = [];
+    let lastUploaded: string | null = null;
+    for (const file of Array.from(droppedFiles)) {
+      const name = file.name.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!name) continue;
+      try {
+        if (isBinaryAssetName(name)) {
+          if (activeSharedProjectId) throw new Error('Server projects support text files only.');
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          await api.saveTexBinaryFile(project.id, name, bytes);
+        } else {
+          const text = await file.text();
+          if (name.toLowerCase() === activeFileRef.current.toLowerCase()
+              && (collabActiveRef.current || loadedText.current?.saved !== viewRef.current?.state.doc.toString())) {
+            throw new Error('Save your edits and open another file before replacing this one.');
+          }
+          if (secureSession?.hasFile(name)) throw new Error('This file already exists in the shared project.');
+          await backend.save(name, text);
+          secureSession?.addFile(name, text);
+        }
+        lastUploaded = name;
+      } catch (e) {
+        failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    setActiveFile(newFile);
+    if (backend !== filesRef.current) return;
+    if (failures.length) setFileError(`Could not upload ${failures.join(', ')}`);
+    if (!lastUploaded) return;
+    try {
+      const list = await backend.list();
+      if (backend !== filesRef.current) return;
+      setProjectFileList(list);
+    } catch (e) {
+      setFileError([...failures, `Could not refresh files. ${e instanceof Error ? e.message : String(e)}`].join(' '));
+      return;
+    }
+    await switchFile(lastUploaded, true);
+  };
+
+  const handleImportZip = async (file: File) => {
+    setZipBusy(true);
+    setFileError(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const parsed = await parseProjectZip(bytes);
+      if (!parsed.files.some(entry => entry.path === parsed.rootFile)) {
+        throw new Error('The archive contains no TeX document.');
+      }
+      const projName = file.name.replace(/\.zip$/i, '').trim() || 'Imported Project';
+      await flushEditor();
+      const project = await createTexProject(projName, parsed);
+      useAppStore.getState().openSharedProject(null, null);
+      setActiveTexProject(project);
+    } catch (e) {
+      setFileError(`Could not import ZIP. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setZipBusy(false);
+    }
+  };
+
+  const handleExportZip = async () => {
+    if (!files) return;
+    setZipBusy(true);
+    setFileError(null);
+    try {
+      // Capture the editor and backend together before any asynchronous reads.
+      const liveText = initialFileBackend === files ? viewRef.current?.state.doc.toString() : undefined;
+      const names = await files.list();
+      if (!names.length) throw new Error('The project has no files.');
+      const entries: Array<{ path: string; data: string | Uint8Array }> = [];
+      for (const name of names) {
+        const data = name === activeFile && !isBinaryAssetName(name) && liveText !== undefined
+          ? liveText : await files.readForExport(name);
+        entries.push({ path: name, data });
+      }
+      const zipBytes = await buildProjectZip(entries);
+      const blob = new Blob([zipBytes as BlobPart], { type: 'application/zip' });
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      try {
+        a.href = url;
+        a.download = `${activeTexProject?.name || 'papyr-project'}.zip`;
+        document.body.appendChild(a);
+        a.click();
+      } finally {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e) {
+      setFileError(`Could not export ZIP. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setZipBusy(false);
+    }
+  };
+
+  const handleInsertGraphic = async (assetPath: string) => {
+    const target = lastTextFileRef.current?.endsWith('.tex')
+      ? lastTextFileRef.current
+      : (activeTexProjectRef.current?.rootFile || 'main.tex');
+    if (!await switchFile(target)) return;
+    const snippet = buildFigure(assetPath);
+    if ((window as any).__papyrInsert) {
+      (window as any).__papyrInsert(`\n${snippet}\n`);
+    }
   };
 
   const jumpToCitation = async (target: CitationDraftLocation) => {
@@ -566,11 +778,16 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
 
     const content = viewRef.current?.state.doc.toString() ?? '';
     const backend = filesRef.current;
-    await backend?.save(activeFileRef.current, content).catch(() => {});
-    const references = await readCitationReferences(backend, store.citations);
-
     let errors: CompileError[];
     try {
+      const source = loadedText.current;
+      const filename = activeFileRef.current;
+      if (backend && !isBinaryAssetName(filename)
+          && (collabActiveRef.current || (source?.backend === backend && source.name === filename))) {
+        await backend.save(filename, content);
+        if (source) source.saved = content;
+      }
+      const references = await readCitationReferences(backend, store.citations);
       if (clean) {
         if (native) {
           // Really remove the root file's .aux/.bbl/.toc/... from the
@@ -668,7 +885,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     if (!hit) return;
     const targetFile = matchProjectFile(hit.file, projectFileListRef.current);
     if (targetFile && targetFile !== activeFileRef.current) {
-      await switchFile(targetFile);
+      if (!await switchFile(targetFile)) return;
     }
     if (useAppStore.getState().centerMode === 'pdf') {
       useAppStore.getState().setCenterMode('split');
@@ -700,7 +917,14 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
         syntaxHighlighting(oneDarkHighlightStyle, { fallback: true }),
         bracketMatching(),
         closeBrackets(),
-        autocompletion({ override: [latexAC] }),
+        autocompletion({
+          override: [createLatexCompletionSource({
+            getBibSource: () => activeFileRef.current.endsWith('.bib')
+              ? (viewRef.current?.state.doc.toString() ?? bibSourceRef.current)
+              : bibSourceRef.current,
+            getDocumentSource: () => viewRef.current?.state.doc.toString() ?? '',
+          })],
+        }),
         rectangularSelection(),
         highlightActiveLine(),
         history(),
@@ -727,6 +951,13 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
           indentWithTab,
         ]),
         EditorView.updateListener.of(update => {
+          if (update.selectionSet || update.docChanged) {
+            const sel = update.state.selection.main;
+            const selected = sel.empty ? '' : update.state.sliceDoc(sel.from, sel.to);
+            if (useAppStore.getState().editorSelection !== selected) {
+              useAppStore.getState().setEditorSelection(selected);
+            }
+          }
           if (!update.docChanged) return;
           // Typing no longer triggers anything that claims to compile. The
           // debounce here used to run the regex preview on every keystroke,
@@ -786,7 +1017,6 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   // signed, and peers drop what is not signed (#92). Locking the editor says
   // so plainly instead of letting edits pile up that no one will receive.
   const readOnly = (sharedProjectRole !== null && !canWrite(sharedProjectRole)) || secureViewOnly;
-  const rootFile = activeTexProject?.rootFile ?? 'main.tex';
   const showCitationLinkHelp = citationLabels.size > 0 && citationLinkCheck?.pdfUrl === compiledPdfBlobUrl
     && !citationLinkCheck.available && !isCompiling;
   const citationLinkError = compiledPdfBlobUrl !== null && citationLinkErrorUrl === compiledPdfBlobUrl;
@@ -815,6 +1045,28 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
       ),
     });
   }, [readOnly]);
+
+  // Optional debounced auto-compile on source edits when toggled on.
+  const lastAutoCompiledSourceRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoCompile) {
+      lastAutoCompiledSourceRef.current = null;
+      return;
+    }
+    if (lastAutoCompiledSourceRef.current === null) {
+      lastAutoCompiledSourceRef.current = editorContent;
+      return;
+    }
+    if (editorContent === lastAutoCompiledSourceRef.current) return;
+    if (readOnly || recompileDisabled) return;
+
+    const timer = window.setTimeout(() => {
+      if (useAppStore.getState().isCompiling) return;
+      lastAutoCompiledSourceRef.current = editorContent;
+      void runCompile(false);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [autoCompile, editorContent, readOnly, recompileDisabled, runCompile]);
 
   // ── Visual mode ─────────────────────────────────────────────
   // A compartment reconfigure, not a document rewrite: the buffer stays
@@ -859,7 +1111,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
 
     const roomProjectId = sharedId ?? (collabWorkspaceId && project ? project.id : null);
     const token = sharedId ? sessionToken : collabToken;
-    if (!view || !roomProjectId || !token) {
+    if (!view || !roomProjectId || !token || isBinaryAssetName(activeFile)) {
       unbind();
       return;
     }
@@ -893,6 +1145,9 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     client.connect();
 
     view.dispatch({ effects: collabCompartmentRef.current.reconfigure(yCollab(ytext, awareness)) });
+
+    // The server's file API provides the durable copy outside this live room.
+    if (files) loadedText.current = { backend: files, name: activeFile, saved: view.state.doc.toString() };
 
     // A brand-new room has no history to replay, so give any in-flight
     // replay a moment to arrive before deciding this file's room is empty
@@ -929,7 +1184,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
   useEffect(() => {
     const view = viewRef.current;
     const session = secureSession;
-    if (!view || !session) return;
+    if (!view || !session || !files || !secureActive || session.projectId !== activeTexProject?.id || isBinaryAssetName(activeFile)) return;
     const ytext = session.text(activeFile);
     const { awareness } = session;
     const userColor = nameToColor(collabDisplayName || 'Anonymous');
@@ -943,6 +1198,8 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
     // from here on, so a buffer still holding the local file would sit next
     // to the room's copy of it, unreconciled.
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ytext.toString() } });
+    // While bound, the session mirrors changes. After leaving, edits are local again.
+    loadedText.current = { backend: files, name: activeFile, saved: view.state.doc.toString(), secure: true };
     collabActiveRef.current = true;
     setAwareness(awareness);
     view.dispatch({ effects: collabCompartmentRef.current.reconfigure(yCollab(ytext, awareness)) });
@@ -967,7 +1224,7 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
       viewRef.current?.dispatch({ effects: collabCompartmentRef.current.reconfigure([]) });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secureSession, activeFile]);
+  }, [secureSession, activeFile, activeTexProject?.id, secureActive, files]);
 
   // Files collaborators add show up in the file list. Their content reaches
   // local storage through the session's mirror.
@@ -985,22 +1242,96 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
 
       {/* File Tree Panel */}
       {fileTreeOpen && (
-        <div id="latex-file-outline" className="latex-file-outline" style={{ width: fileTreeWidth }}>
-          <ProjectSwitcher localName={activeTexProject?.name ?? 'Untitled'} />
+        <div
+          id="latex-file-outline"
+          className="latex-file-outline"
+          style={{
+            width: fileTreeWidth,
+            outline: outlineDragging ? '2px dashed var(--accent-strong)' : undefined,
+            outlineOffset: -4,
+          }}
+          onDragOver={(e) => { e.preventDefault(); if (!outlineDragging) setOutlineDragging(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOutlineDragging(false); }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOutlineDragging(false);
+            if (e.dataTransfer?.files?.length) {
+              void uploadProjectAssets(e.dataTransfer.files);
+            }
+          }}
+        >
+          <ProjectSwitcher localName={activeTexProject?.name ?? 'Untitled'} beforeSwitch={flushEditor} />
 
-          <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 'var(--ghost-border)' }}>
+          <div style={{ padding: '12px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 'var(--ghost-border)' }}>
             <span style={{ fontFamily: 'var(--font-headline)', fontSize: 13, fontWeight: 600, color: 'var(--secondary)' }}>File Outline</span>
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div style={{ display: 'flex', gap: 2 }}>
+              <input
+                ref={assetInputRef}
+                type="file"
+                multiple
+                accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.pdf,.eps,.cls,.sty,.tex,.bib"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files?.length) void uploadProjectAssets(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={zipInputRef}
+                type="file"
+                accept=".zip,application/zip"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleImportZip(file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                className="icon-action"
+                style={{ padding: 2 }}
+                title="Upload figure or TeX asset"
+                aria-label="Upload figure or TeX asset"
+                onClick={() => assetInputRef.current?.click()}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>add_photo_alternate</span>
+              </button>
+              <button
+                className="icon-action"
+                style={{ padding: 2 }}
+                title="Import Overleaf .zip project"
+                aria-label="Import .zip project"
+                disabled={zipBusy}
+                onClick={() => zipInputRef.current?.click()}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>folder_zip</span>
+              </button>
+              <button
+                className="icon-action"
+                style={{ padding: 2 }}
+                title="Export project as .zip"
+                aria-label="Export project as .zip"
+                disabled={zipBusy || !files}
+                onClick={() => void handleExportZip()}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>download</span>
+              </button>
               <button
                 className="icon-action"
                 style={{ padding: 2 }}
                 title="New file"
+                aria-label="New file"
                 onClick={() => { setNewFileName(''); setNewFileError(null); setCreatingFile(true); }}
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 14 }}>note_add</span>
               </button>
             </div>
           </div>
+          {fileError && (
+            <div role="alert" style={{ padding: '8px 12px', fontSize: 12, color: 'var(--error, #b3261e)', overflowWrap: 'anywhere' }}>
+              {fileError}
+            </div>
+          )}
           {creatingFile && (
             <div style={{ padding: '8px 12px', borderBottom: 'var(--ghost-border)' }}>
               <input
@@ -1038,12 +1369,21 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
                 onClick={() => switchFile(f)}
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 14, color: activeFile === f ? 'var(--accent)' : 'var(--secondary)' }}>
-                  {f.endsWith('.tex') ? 'description' : f.endsWith('.bib') ? 'library_books' : 'folder'}
+                  {f.endsWith('.tex')
+                    ? 'description'
+                    : f.endsWith('.bib')
+                      ? 'library_books'
+                      : isBinaryAssetName(f)
+                        ? 'image'
+                        : 'folder'}
                 </span>
                 {f}
               </div>
             ))}
           </div>
+          {activeFile.endsWith('.tex') && (
+            <DocumentOutline source={editorContent} getView={getView} />
+          )}
         </div>
       )}
 
@@ -1215,6 +1555,24 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
             </div>
           </div>
           <button
+            type="button"
+            aria-pressed={autoCompile}
+            onClick={() => setAutoCompile(a => !a)}
+            title="Automatically recompile after edits (1.5s debounce)"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', whiteSpace: 'nowrap',
+              border: 'var(--ghost-border)', borderRadius: 'var(--r-lg)',
+              fontFamily: 'var(--font-label)', fontSize: 12,
+              color: autoCompile ? 'var(--on-primary-fixed)' : 'var(--on-surface-variant)',
+              cursor: 'pointer',
+              background: autoCompile ? 'var(--primary-fixed)' : 'transparent',
+              marginRight: 6,
+            }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>autorenew</span>
+            Auto
+          </button>
+          <button
             className="btn-compile latex-recompile"
             disabled={recompileDisabled}
             onClick={handleRecompile}
@@ -1363,7 +1721,40 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
             ref={editorPaneRef}
             style={{ display: centerMode === 'pdf' ? 'none' : 'flex', flexDirection: 'column' }}
           >
-            <div className="editor-pane-body" ref={editorRef} style={{ flex: 1, overflow: 'hidden' }} />
+            <div
+              className="editor-pane-body"
+              ref={editorRef}
+              style={{ flex: 1, overflow: 'hidden', display: isBinaryAssetName(activeFile) ? 'none' : 'block' }}
+            />
+            {isBinaryAssetName(activeFile) && (
+              <div style={{
+                flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center',
+                justifyContent: 'center', gap: 12, padding: 24, overflow: 'auto',
+                background: 'var(--surface-container-lowest)',
+              }}>
+                {binaryPreview?.url ? (
+                  <img
+                    src={binaryPreview.url}
+                    alt={activeFile}
+                    style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 'var(--r-md)', border: 'var(--ghost-border)' }}
+                  />
+                ) : (
+                  <span className="material-symbols-outlined" style={{ fontSize: 48, color: 'var(--secondary)' }}>
+                    image
+                  </span>
+                )}
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--on-surface)' }}>
+                  {activeFile} {binaryPreview ? `(${Math.max(1, Math.round(binaryPreview.size / 1024))} KB)` : ''}
+                </div>
+                <button
+                  type="button"
+                  className="small-btn primary-btn"
+                  onClick={() => void handleInsertGraphic(activeFile)}
+                >
+                  Insert \includegraphics
+                </button>
+              </div>
+            )}
 
             {/* Logs Pane */}
             {showLogs && (
@@ -1387,6 +1778,24 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
                   rawLog={rawCompileLog}
                   getView={getView}
                   onClose={() => setShowLogs(false)}
+                  onExplainError={(entry) => {
+                    const doc = viewRef.current?.state.doc;
+                    let snippet = '';
+                    if (doc && entry.line > 0 && entry.line <= doc.lines) {
+                      const fromLine = Math.max(1, entry.line - 3);
+                      const toLine = Math.min(doc.lines, entry.line + 3);
+                      const lines: string[] = [];
+                      for (let ln = fromLine; ln <= toLine; ln++) {
+                        lines.push(`${ln}: ${doc.line(ln).text}`);
+                      }
+                      snippet = `\n\nRelevant source (${activeFileRef.current}):\n\`\`\`latex\n${lines.join('\n')}\n\`\`\``;
+                    }
+                    const prompt = `Explain and fix this LaTeX compile error${entry.line > 0 ? ` on line ${entry.line}` : ''}:\n${entry.message}${snippet}`;
+                    const store = useAppStore.getState();
+                    store.setRightTab('ai');
+                    store.setRightSidebarOpen(true);
+                    store.setPendingAiPrompt(prompt);
+                  }}
                 />
               </div>
             )}
@@ -1508,7 +1917,9 @@ export function LaTeXView({ citationDraftTarget, onCitationDraftHandled }: {
           projectId={activeTexProject.id}
           projectName={activeTexProject.name}
           collectContents={collectFiles}
+          beforeJoin={flushEditor}
           onJoined={project => {
+            useAppStore.getState().openSharedProject(null, null);
             setActiveTexProject(project);
             setSecureDialogOpen(false);
           }}

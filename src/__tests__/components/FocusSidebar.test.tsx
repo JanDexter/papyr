@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@tauri-apps/api/core', () => import('../../__mocks__/@tauri-apps/api/core'));
@@ -13,6 +13,7 @@ vi.mock('../../collab/workspaceApi', () => ({
 
 import { FocusSidebar } from '../../components/FocusSidebar';
 import { useAppStore } from '../../store/useAppStore';
+import { api } from '../../api';
 
 describe('FocusSidebar', () => {
   beforeEach(() => {
@@ -20,6 +21,10 @@ describe('FocusSidebar', () => {
       citations: [],
       notes: [],
       documents: [],
+      highlights: [],
+      compileErrors: [],
+      editorSelection: '',
+      pendingAiPrompt: null,
       texProjects: [],
       synthesis: null,
       aiMode: 'local',
@@ -159,6 +164,104 @@ describe('FocusSidebar', () => {
 
       // Verify that setRightSidebarOpen was called with false
       expect(setRightSidebarOpen).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe('LaTeX AI streaming and context chips', () => {
+    it('keeps the newer stream active when a stopped request settles late', async () => {
+      let rejectOld!: (reason: Error) => void;
+      let finishNew!: (text: string) => void;
+      const stream = vi.spyOn(api, 'aiCompleteStream')
+        .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }))
+        .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }));
+      try {
+        useAppStore.setState({ rightTab: 'ai' });
+        render(<FocusSidebar activeView="latex" />);
+        await userEvent.type(screen.getByPlaceholderText(/Ask AI/), 'first');
+        await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+        await userEvent.type(screen.getByPlaceholderText(/Ask AI/), 'second');
+        await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await act(async () => { rejectOld(new DOMException('Aborted', 'AbortError')); });
+        expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+        await act(async () => { finishNew('second answer'); });
+        expect(screen.getByText('second answer')).toBeInTheDocument();
+      } finally { stream.mockRestore(); }
+    });
+
+    it('queues Explain prompts while a response is streaming and sends them in order', async () => {
+      const finish: Array<(text: string) => void> = [];
+      const stream = vi.spyOn(api, 'aiCompleteStream').mockImplementation(
+        () => new Promise(resolve => { finish.push(resolve); }),
+      );
+      try {
+        useAppStore.setState({ rightTab: 'ai' });
+        render(<FocusSidebar activeView="latex" />);
+        await userEvent.type(screen.getByPlaceholderText(/Ask AI/), 'first');
+        await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+        act(() => useAppStore.getState().setPendingAiPrompt('Explain error one'));
+        act(() => useAppStore.getState().setPendingAiPrompt('Explain error two'));
+        expect(stream).toHaveBeenCalledTimes(1);
+        await act(async () => { finish[0]('first answer'); });
+        expect(stream.mock.calls[1][0].prompt).toBe('Explain error one');
+        await act(async () => { finish[1]('one answer'); });
+        expect(stream.mock.calls[2][0].prompt).toBe('Explain error two');
+        await act(async () => { finish[2]('two answer'); });
+        expect(screen.getByText('two answer')).toBeInTheDocument();
+      } finally { stream.mockRestore(); }
+    });
+
+    it('prepends toggled context chips and streams tokens live with a Stop button', async () => {
+      let finishStream: () => void = () => {};
+      const streamSpy = vi.spyOn(api, 'aiCompleteStream').mockImplementation(
+        async (_params, onToken, signal) => {
+          onToken('Use ');
+          await new Promise<void>((resolve, reject) => {
+            finishStream = () => {
+              onToken('\\\\cite{vaswani2017}.');
+              resolve();
+            };
+            signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+          return 'Use \\\\cite{vaswani2017}.';
+        },
+      );
+
+      useAppStore.setState({
+        rightTab: 'ai',
+        editorSelection: '\\section{Intro}',
+        highlights: [{
+          id: 'h1', docId: 'd1', text: 'Transformers scale well.', page: 2,
+          x: 0, y: 0, w: 0.1, h: 0.1, color: 'yellow', quotePrefix: '', quoteSuffix: '', createdAt: '',
+        }],
+        compileErrors: [{ line: 4, message: 'Missing $ inserted', type: 'error' }],
+      });
+
+      render(<FocusSidebar activeView="latex" />);
+      await userEvent.click(screen.getByRole('button', { name: '@PDF highlights' }));
+      await userEvent.click(screen.getByRole('button', { name: '@Selected LaTeX' }));
+      await userEvent.click(screen.getByRole('button', { name: '@Compile errors' }));
+
+      await userEvent.type(screen.getByPlaceholderText(/Ask AI/), 'Polish this');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(streamSpy).toHaveBeenCalledTimes(1);
+      const sentPrompt = streamSpy.mock.calls[0][0].prompt;
+      expect(sentPrompt).toContain('[PDF Highlights]');
+      expect(sentPrompt).toContain('Transformers scale well.');
+      expect(sentPrompt).toContain('[Selected LaTeX]');
+      expect(sentPrompt).toContain('\\section{Intro}');
+      expect(sentPrompt).toContain('[Compile Errors]');
+      expect(sentPrompt).toContain('Missing $ inserted');
+
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+      finishStream();
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+      });
+      streamSpy.mockRestore();
     });
   });
 });

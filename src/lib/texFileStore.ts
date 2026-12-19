@@ -22,6 +22,8 @@ interface TexFileRecord {
   projectId: string;
   filename: string;
   content: string;
+  /** Binary payload for non-text TeX project assets (figures, precompiled files). */
+  binary?: Uint8Array;
   /** A tombstone: the file was deleted while its project still had an
    * unmigrated localStorage copy, which would otherwise bring it back. */
   deleted?: true;
@@ -243,13 +245,52 @@ export async function readTexFileContent(projectId: string, filename: string): P
     if (legacy) return fromLegacy;
     throw e;
   }
-  if (row) return row.deleted ? undefined : row.content;
+  if (row) return row.deleted || row.binary ? undefined : row.content;
   return fromLegacy;
+}
+
+export async function readTexFileBytes(projectId: string, filename: string): Promise<Uint8Array | undefined> {
+  await ensureTexFilesMigrated();
+  const row = await run<TexFileRecord | undefined>('readonly', filename, s => s.get([projectId, filename]));
+  if (row) {
+    if (row.deleted) return undefined;
+    if (row.binary) {
+      return row.binary instanceof Uint8Array ? row.binary : new Uint8Array(row.binary);
+    }
+    return new TextEncoder().encode(row.content);
+  }
+  const legacy = legacyFiles(projectId);
+  if (legacy && Object.prototype.hasOwnProperty.call(legacy, filename)) {
+    return new TextEncoder().encode(legacy[filename]);
+  }
+  return undefined;
+}
+
+export async function isTexFileBinary(projectId: string, filename: string): Promise<boolean> {
+  await ensureTexFilesMigrated();
+  const row = await run<TexFileRecord | undefined>('readonly', filename, s => s.get([projectId, filename]));
+  return Boolean(row && !row.deleted && row.binary !== undefined);
 }
 
 export async function putTexFile(projectId: string, filename: string, content: string): Promise<void> {
   await ensureTexFilesMigrated();
   await run<void>('readwrite', filename, s => s.put({ projectId, filename, content } satisfies TexFileRecord));
+}
+
+export async function putTexBinaryFile(projectId: string, filename: string, bytes: Uint8Array): Promise<void> {
+  await ensureTexFilesMigrated();
+  await run<void>('readwrite', filename, s => s.put({
+    projectId,
+    filename,
+    content: '',
+    binary: new Uint8Array(bytes),
+  } satisfies TexFileRecord));
+}
+
+export async function deleteTexProjectFiles(projectId: string): Promise<void> {
+  await ensureTexFilesMigrated();
+  try { localStorage.removeItem(LEGACY_PREFIX + projectId); } catch { /* ignore */ }
+  await run<void>('readwrite', projectId, s => s.delete(projectRange(projectId)));
 }
 
 /** Writes several files of one project in one transaction: all or none. */

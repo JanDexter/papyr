@@ -5,6 +5,7 @@ import { ROLE_LABELS, type Project } from '../../api/projects';
 export interface ProjectSwitcherProps {
   /** Name shown when the open document is local-only. */
   localName: string;
+  beforeSwitch?: () => Promise<void>;
 }
 
 /**
@@ -15,17 +16,22 @@ export interface ProjectSwitcherProps {
  * server id. So "This device" is not a lesser state, it is simply a document
  * nobody else has been let into yet.
  */
-export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
+export function ProjectSwitcher({ localName, beforeSwitch }: ProjectSwitcherProps) {
   const {
     projects, projectsLoading, projectsError, loadProjects,
     openProject, renameServerProject, removeServerProject,
     activeSharedProjectId, openSharedProject, collabToken,
+    texProjects, activeTexProject, setActiveTexProject,
+    createTexProject, renameTexProject, deleteTexProject,
   } = useAppStore();
 
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [renamingLocalId, setRenamingLocalId] = useState<string | null>(null);
+  const [creatingLocal, setCreatingLocal] = useState(false);
+  const [newLocalName, setNewLocalName] = useState('');
   const [draftName, setDraftName] = useState('');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -61,9 +67,13 @@ export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
     }
   };
 
-  const handleOpen = (id: string) => {
-    setOpen(false);
-    run(() => openProject(id));
+  const switchProject = (openNext: () => void | Promise<void>) => {
+    if (busy) return;
+    void run(async () => {
+      await beforeSwitch?.();
+      await openNext();
+      setOpen(false);
+    });
   };
 
   const commitRename = async (id: string) => {
@@ -82,6 +92,30 @@ export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
     if (ok) run(() => removeServerProject(p.id));
   };
 
+  const commitLocalRename = async (id: string) => {
+    const name = draftName.trim();
+    setRenamingLocalId(null);
+    if (!name) return;
+    await run(async () => { await renameTexProject(id, name); });
+  };
+
+  const commitNewLocal = async () => {
+    const name = newLocalName.trim();
+    setCreatingLocal(false);
+    setNewLocalName('');
+    if (!name) return;
+    switchProject(async () => {
+      const created = await createTexProject(name);
+      openSharedProject(null, null);
+      setActiveTexProject(created);
+    });
+  };
+
+  const handleDeleteLocal = (id: string, name: string) => {
+    const ok = window.confirm(`Delete local project "${name}" and all its files? This cannot be undone.`);
+    if (ok) void run(() => deleteTexProject(id));
+  };
+
   const row = (p: Project) => (
     <div key={p.id} className={`ps-item ${p.id === activeSharedProjectId ? 'active' : ''}`}>
       {renaming === p.id ? (
@@ -98,7 +132,7 @@ export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
         />
       ) : (
         <>
-          <button className="ps-item-open" onClick={() => handleOpen(p.id)} title={p.name}>
+          <button className="ps-item-open" onClick={() => switchProject(() => openProject(p.id))} title={p.name}>
             <span className="material-symbols-outlined" style={{ fontSize: 15 }}>description</span>
             <span className="ps-item-name">{p.name}</span>
             {p.role !== 'owner' && <span className="ps-role">{ROLE_LABELS[p.role]}</span>}
@@ -144,16 +178,97 @@ export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
 
       {open && (
         <div className="ps-menu" role="menu">
-          <div className="ps-section-title">This device</div>
-          <div className={`ps-item ${!activeSharedProjectId ? 'active' : ''}`}>
+          <div className="ps-section-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span>This device</span>
             <button
-              className="ps-item-open"
-              onClick={() => { setOpen(false); openSharedProject(null, null); }}
+              type="button"
+              className="icon-action ps-mini"
+              title="New local project"
+              aria-label="New local project"
+              onClick={() => { setCreatingLocal(true); setNewLocalName(''); }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 15 }}>draft</span>
-              <span className="ps-item-name">{localName}</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 14 }}>add</span>
             </button>
           </div>
+          {creatingLocal && (
+            <div className="ps-item">
+              <input
+                className="ps-rename"
+                autoFocus
+                placeholder="Thesis Chapter…"
+                value={newLocalName}
+                onChange={e => setNewLocalName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') void commitNewLocal();
+                  if (e.key === 'Escape') { setCreatingLocal(false); setNewLocalName(''); }
+                }}
+                onBlur={() => { if (!newLocalName.trim()) setCreatingLocal(false); }}
+              />
+            </div>
+          )}
+          {texProjects.length === 0 ? (
+            <div className={`ps-item ${!activeSharedProjectId ? 'active' : ''}`}>
+              <button
+                className="ps-item-open"
+                onClick={() => switchProject(() => openSharedProject(null, null))}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>draft</span>
+                <span className="ps-item-name">{localName}</span>
+              </button>
+            </div>
+          ) : (
+            texProjects.map(lp => (
+              <div key={lp.id} className={`ps-item ${!activeSharedProjectId && activeTexProject?.id === lp.id ? 'active' : ''}`}>
+                {renamingLocalId === lp.id ? (
+                  <input
+                    className="ps-rename"
+                    autoFocus
+                    value={draftName}
+                    onChange={e => setDraftName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') void commitLocalRename(lp.id);
+                      if (e.key === 'Escape') setRenamingLocalId(null);
+                    }}
+                    onBlur={() => void commitLocalRename(lp.id)}
+                  />
+                ) : (
+                  <>
+                    <button
+                      className="ps-item-open"
+                      onClick={() => switchProject(() => {
+                        openSharedProject(null, null);
+                        setActiveTexProject(lp);
+                      })}
+                      title={lp.name}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 15 }}>draft</span>
+                      <span className="ps-item-name">{lp.name}</span>
+                    </button>
+                    <span className="ps-item-actions">
+                      <button
+                        className="icon-action ps-mini"
+                        title="Rename"
+                        aria-label={`Rename ${lp.name}`}
+                        onClick={() => { setRenamingLocalId(lp.id); setDraftName(lp.name); }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 14 }}>edit</span>
+                      </button>
+                      {texProjects.length > 1 && (
+                        <button
+                          className="icon-action ps-mini"
+                          title="Delete"
+                          aria-label={`Delete ${lp.name}`}
+                          onClick={() => handleDeleteLocal(lp.id, lp.name)}
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span>
+                        </button>
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
+            ))
+          )}
 
           {!collabToken ? (
             <div className="ps-empty">Sign in to see documents shared with you.</div>
@@ -174,7 +289,7 @@ export function ProjectSwitcher({ localName }: ProjectSwitcherProps) {
           )}
 
           {(error || projectsError) && (
-            <div className="ps-error">{error ?? projectsError}</div>
+            <div className="ps-error" role="alert">{error ?? projectsError}</div>
           )}
           {busy && <div className="ps-empty">Working…</div>}
 

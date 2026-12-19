@@ -39,10 +39,20 @@ const DEFAULT_BIB: &str = r#"@article{example,
 }"#;
 
 /// Rejects anything that isn't a plain path segment: no separators, no `..`,
-/// not empty. Both project_id and filename come from the frontend, so
-/// either could otherwise be used to escape the app data directory.
+/// not empty. Used for `project_id` so it cannot escape the app data dir.
 fn is_safe_component(s: &str) -> bool {
     !s.is_empty() && !s.contains("..") && !s.contains('/') && !s.contains('\\')
+}
+
+/// Validates a project-relative forward-slash path (e.g. `main.tex` or
+/// `figures/fig1.png`), rejecting traversal, drive letters, backslashes, or
+/// leading/empty segments.
+fn is_safe_relative_path(s: &str) -> bool {
+    if s.is_empty() || s.contains('\\') || s.contains(':') || s.contains('\0') {
+        return false;
+    }
+    s.split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != ".." && !seg.contains(".."))
 }
 
 pub(crate) fn project_dir(app: &AppHandle, project_id: &str) -> Result<PathBuf, String> {
@@ -60,39 +70,59 @@ pub(crate) fn project_dir(app: &AppHandle, project_id: &str) -> Result<PathBuf, 
 }
 
 fn safe_file_path(dir: &std::path::Path, filename: &str) -> Result<PathBuf, String> {
-    if !is_safe_component(filename) {
+    if !is_safe_relative_path(filename) {
         return Err(format!("Invalid filename: {}", filename));
     }
-    Ok(dir.join(filename))
+    let mut path = dir.to_path_buf();
+    for segment in filename.split('/') {
+        path.push(segment);
+    }
+    Ok(path)
 }
 
 #[tauri::command]
 pub fn create_tex_project(
     name: String,
+    root_file: Option<String>,
+    bib_file: Option<String>,
     state: State<DbState>,
     app: AppHandle,
 ) -> Result<TexProject, String> {
+    let imported = root_file.is_some();
+    let root_file = root_file.unwrap_or_else(|| "main.tex".to_string());
+    let bib_file = bib_file.unwrap_or_else(|| "references.bib".to_string());
+    root_stem(&root_file)?;
+    if !is_safe_relative_path(&bib_file) {
+        return Err("Invalid bibliography path".to_string());
+    }
     let id = Uuid::new_v4().to_string();
     let created_at = Utc::now().to_rfc3339();
     let dir = project_dir(&app, &id)?;
 
-    std::fs::write(dir.join("main.tex"), DEFAULT_TEX).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("references.bib"), DEFAULT_BIB).map_err(|e| e.to_string())?;
+    if !imported {
+        std::fs::write(dir.join("main.tex"), DEFAULT_TEX).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join("references.bib"), DEFAULT_BIB).map_err(|e| e.to_string())?;
+    }
 
     let project = TexProject {
         id: id.clone(),
         name: name.clone(),
-        root_file: "main.tex".to_string(),
-        bib_file: "references.bib".to_string(),
+        root_file,
+        bib_file,
         created_at: created_at.clone(),
     };
 
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO tex_projects (id, name, root_file, bib_file, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        rusqlite::params![id, name, "main.tex", "references.bib", created_at],
+        rusqlite::params![id, name, project.root_file, project.bib_file, created_at],
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| {
+        if imported {
+            let _ = std::fs::remove_dir(&dir);
+        }
+        e.to_string()
+    })?;
 
     Ok(project)
 }
@@ -141,7 +171,97 @@ pub fn save_tex_file(
 ) -> Result<(), String> {
     let dir = project_dir(&app, &project_id)?;
     let path = safe_file_path(&dir, &filename)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     std::fs::write(path, content).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_tex_binary_file(
+    project_id: String,
+    filename: String,
+    base64_data: String,
+    app: AppHandle,
+) -> Result<(), String> {
+    let dir = project_dir(&app, &project_id)?;
+    let path = safe_file_path(&dir, &filename)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64_data)
+        .map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn read_tex_binary_file(
+    project_id: String,
+    filename: String,
+    app: AppHandle,
+) -> Result<String, String> {
+    let dir = project_dir(&app, &project_id)?;
+    let path = safe_file_path(&dir, &filename)?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[tauri::command]
+pub fn rename_tex_project(
+    project_id: String,
+    name: String,
+    state: State<DbState>,
+) -> Result<TexProject, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("Project name cannot be empty".to_string());
+    }
+    let conn = state.0.lock().map_err(|e| e.to_string())?;
+    let updated = conn
+        .execute(
+            "UPDATE tex_projects SET name = ?1 WHERE id = ?2",
+            rusqlite::params![trimmed, project_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if updated == 0 {
+        return Err(format!("Project {} not found", project_id));
+    }
+    conn.query_row(
+        "SELECT id, name, root_file, bib_file, created_at FROM tex_projects WHERE id = ?1",
+        rusqlite::params![project_id],
+        |row| {
+            Ok(TexProject {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                root_file: row.get(2)?,
+                bib_file: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_tex_project(
+    project_id: String,
+    state: State<DbState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let dir = project_dir(&app, &project_id)?;
+    {
+        let conn = state.0.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "DELETE FROM tex_projects WHERE id = ?1",
+            rusqlite::params![project_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Creates an empty file in a tex project. Refuses to clobber an existing
@@ -154,7 +274,8 @@ pub fn create_tex_file(
     app: AppHandle,
 ) -> Result<String, String> {
     let dir = project_dir(&app, &project_id)?;
-    let name = if filename.contains('.') {
+    let last_segment = filename.rsplit('/').next().unwrap_or(&filename);
+    let name = if last_segment.contains('.') {
         filename.clone()
     } else {
         format!("{}.tex", filename)
@@ -162,6 +283,9 @@ pub fn create_tex_file(
     let path = safe_file_path(&dir, &name)?;
     if path.exists() {
         return Err(format!("{} already exists", name));
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     std::fs::write(&path, "").map_err(|e| e.to_string())?;
     Ok(name)
@@ -174,7 +298,7 @@ pub fn create_tex_file(
 /// else could not be built and its real entry point was deletable.
 ///
 /// Falls back to `main.tex` for a row written before the column was honoured,
-/// and rejects a value that is not a plain path component — it reaches the
+/// and rejects a value that is not a safe project-relative path — it reaches the
 /// filesystem, and the column is writable from the frontend.
 fn root_file_of(conn: &rusqlite::Connection, project_id: &str) -> String {
     conn.query_row(
@@ -183,7 +307,7 @@ fn root_file_of(conn: &rusqlite::Connection, project_id: &str) -> String {
         |row| row.get::<_, String>(0),
     )
     .ok()
-    .filter(|name| is_safe_component(name))
+    .filter(|name| root_stem(name).is_ok())
     .unwrap_or_else(|| "main.tex".to_string())
 }
 
@@ -216,22 +340,48 @@ pub fn delete_tex_file(
     std::fs::remove_file(path).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn list_tex_files(project_id: String, app: AppHandle) -> Result<Vec<String>, String> {
-    let dir = project_dir(&app, &project_id)?;
-    let mut files: Vec<String> = std::fs::read_dir(&dir)
-        .map_err(|e| e.to_string())?
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
-            if entry.file_type().ok()?.is_file() {
-                Some(entry.file_name().to_string_lossy().to_string())
-            } else {
-                None
+fn list_tex_paths_in(dir: &std::path::Path, root: &str) -> Result<Vec<(String, PathBuf)>, String> {
+    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    let stem = root_stem(root)?;
+    let mut directories = vec![(dir, String::new())];
+    let mut files = Vec::new();
+    while let Some((directory, prefix)) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            let path = entry.path();
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_dir() && path.canonicalize().is_ok_and(|target| target == path) {
+                directories.push((path, format!("{name}/")));
+                continue;
             }
-        })
-        .collect();
-    files.sort();
+            let output_ext = name
+                .strip_prefix(stem)
+                .and_then(|suffix| suffix.strip_prefix('.'));
+            let is_any_aux = AUX_EXTENSIONS.iter().any(|ext| name.ends_with(&format!(".{ext}")));
+            if is_any_aux
+                || output_ext.is_some_and(|ext| ext == "pdf")
+                || !kind.is_file()
+                || !is_plain_file_in(&directory, &path)
+            {
+                continue;
+            }
+            files.push((name, path));
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(files)
+}
+
+#[tauri::command]
+pub fn list_tex_files(project_id: String, state: State<DbState>, app: AppHandle) -> Result<Vec<String>, String> {
+    let dir = project_dir(&app, &project_id)?;
+    let root = {
+        let conn = state.0.lock().map_err(|e| e.to_string())?;
+        root_file_of(&conn, &project_id)
+    };
+    let entries = list_tex_paths_in(&dir, &root)?;
+    Ok(entries.into_iter().map(|(name, _)| name).collect())
 }
 
 #[derive(serde::Serialize)]
@@ -260,32 +410,10 @@ pub fn read_tex_compile_inputs(
 }
 
 fn tex_compile_files(dir: &std::path::Path, root: &str) -> Result<Vec<(String, String)>, String> {
-    let dir = dir.canonicalize().map_err(|e| e.to_string())?;
-    let stem = root_stem(root);
-    let mut directories = vec![(dir, String::new())];
     let mut files = Vec::new();
-    while let Some((directory, prefix)) = directories.pop() {
-        for entry in std::fs::read_dir(&directory).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-            let path = entry.path();
-            let kind = entry.file_type().map_err(|e| e.to_string())?;
-            if kind.is_dir() && path.canonicalize().is_ok_and(|target| target == path) {
-                directories.push((path, format!("{name}/")));
-                continue;
-            }
-            let output_ext = name
-                .strip_prefix(stem)
-                .and_then(|suffix| suffix.strip_prefix('.'));
-            if output_ext.is_some_and(|ext| ext == "pdf" || AUX_EXTENSIONS.contains(&ext))
-                || !kind.is_file()
-                || !is_plain_file_in(&directory, &path)
-            {
-                continue;
-            }
-            let bytes = std::fs::read(path).map_err(|e| format!("Could not read {name}: {e}"))?;
-            files.push((name, base64::engine::general_purpose::STANDARD.encode(bytes)));
-        }
+    for (name, path) in list_tex_paths_in(dir, root)? {
+        let bytes = std::fs::read(path).map_err(|e| format!("Could not read {name}: {e}"))?;
+        files.push((name, base64::engine::general_purpose::STANDARD.encode(bytes)));
     }
     Ok(files)
 }
@@ -323,14 +451,13 @@ where
     run_planned_compile(PassPlanner::full_bibtex_cycle(), run)
 }
 
-/// Reads all top-level `.tex` sources in `dir` to detect bibliography backend
+/// Reads project `.tex` sources to detect bibliography backend
 /// (`bibtex` vs `biber`) and whether a bibliography pass is needed (#1).
-fn project_build_profile(dir: &std::path::Path) -> papyr_core::build::ProjectBuildProfile {
+fn project_build_profile(dir: &std::path::Path, root: &str) -> papyr_core::build::ProjectBuildProfile {
     let mut sources = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("tex") && is_plain_file_in(dir, &path) {
+    if let Ok(entries) = list_tex_paths_in(dir, root) {
+        for (name, path) in entries {
+            if name.to_ascii_lowercase().ends_with(".tex") {
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     sources.push(content);
                 }
@@ -355,8 +482,8 @@ pub fn compile_latex(
         let conn = state.0.lock().map_err(|e| e.to_string())?;
         root_file_of(&conn, &project_id)
     };
-    let stem = root_stem(&root).to_string();
-    let profile = project_build_profile(&dir);
+    let stem = root_stem(&root)?;
+    let profile = project_build_profile(&dir, &root);
     let planner = PassPlanner::adaptive(profile, DEFAULT_MAX_PASSES);
 
     let entries = run_planned_compile(planner, |step| -> std::io::Result<String> {
@@ -366,11 +493,11 @@ pub fn compile_latex(
                 .current_dir(&dir)
                 .output(),
             CompileStep::Bibtex => std::process::Command::new("bibtex")
-                .arg(&stem)
+                .arg(stem)
                 .current_dir(&dir)
                 .output(),
             CompileStep::Biber => std::process::Command::new("biber")
-                .arg(&stem)
+                .arg(stem)
                 .current_dir(&dir)
                 .output(),
         }?;
@@ -424,10 +551,17 @@ fn pdflatex_args(root: &str) -> [&str; 5] {
     ]
 }
 
-/// The root file's name without its `.tex`, which is what pdflatex names
-/// its outputs after.
-fn root_stem(root: &str) -> &str {
-    root.strip_suffix(".tex").unwrap_or(root)
+/// pdfLaTeX writes outputs in its working directory, even for a nested input.
+/// Validate the entire path before taking its basename. Neither the input nor
+/// the bibliography job name may be interpreted as a command-line option.
+fn root_stem(root: &str) -> Result<&str, String> {
+    let name = root.rsplit('/').next().unwrap_or_default();
+    if !is_safe_relative_path(root) || root.starts_with(['-', '&'])
+        || name.starts_with('-') || name.len() <= 4 || !name.to_ascii_lowercase().ends_with(".tex")
+    {
+        return Err(format!("Invalid TeX root file: {root}"));
+    }
+    Ok(&name[..name.len() - 4])
 }
 
 /// Where pdflatex writes the project's PDF: `<dir>/<root stem>.pdf`.
@@ -437,13 +571,13 @@ fn root_stem(root: &str) -> &str {
 /// this file is read back and sent to it, so the check must not rely on
 /// every caller having sanitised the name (#21).
 fn compiled_pdf_path(dir: &std::path::Path, root: &str) -> Result<PathBuf, String> {
-    safe_file_path(dir, &format!("{}.pdf", root_stem(root)))
+    safe_file_path(dir, &format!("{}.pdf", root_stem(root)?))
 }
 
 /// Where pdflatex writes the project's uncompressed SyncTeX map:
 /// `<dir>/<root stem>.synctex`.
 fn synctex_path(dir: &std::path::Path, root: &str) -> Result<PathBuf, String> {
-    safe_file_path(dir, &format!("{}.synctex", root_stem(root)))
+    safe_file_path(dir, &format!("{}.synctex", root_stem(root)?))
 }
 
 /// True when `path` is a regular file that really lives in `dir`.
@@ -490,7 +624,7 @@ fn read_synctex_in(dir: &std::path::Path, root: &str) -> Result<Option<String>, 
 /// it removed. Sources, the PDF and other stems' files are never candidates:
 /// only `<stem>.<ext>` for the fixed extension list is considered.
 fn clean_aux_files_in(dir: &std::path::Path, root: &str) -> Result<Vec<String>, String> {
-    let stem = root_stem(root);
+    let stem = root_stem(root)?;
     let mut removed = Vec::new();
     for ext in AUX_EXTENSIONS {
         let name = format!("{}.{}", stem, ext);
@@ -614,8 +748,21 @@ mod tests {
         insert_project(&conn, "tp1", "../../../etc/passwd");
         assert_eq!(root_file_of(&conn, "tp1"), "main.tex");
 
-        insert_project(&conn, "tp2", "sub/dir.tex");
+        insert_project(&conn, "tp2", "sub/../dir.tex");
         assert_eq!(root_file_of(&conn, "tp2"), "main.tex");
+        assert!(root_stem("-option.tex").is_err());
+        assert!(root_stem("sub/-option.tex").is_err());
+    }
+
+    #[test]
+    fn nested_import_uses_the_configured_source_and_top_level_outputs() {
+        let conn = test_db();
+        let s = Scratch::new();
+        insert_project(&conn, "nested", "source/paper.tex");
+        let root = root_file_of(&conn, "nested");
+        assert_eq!(root, "source/paper.tex");
+        assert_eq!(compiled_pdf_path(&s.project, &root).unwrap(), s.project.join("paper.pdf"));
+        assert_eq!(synctex_path(&s.project, &root).unwrap(), s.project.join("paper.synctex"));
     }
 
     #[test]

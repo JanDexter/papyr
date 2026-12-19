@@ -21,6 +21,8 @@ export const DEFAULT_FILES = ['main.tex', 'references.bib'];
 export interface FileBackend {
   list(): Promise<string[]>;
   read(filename: string): Promise<string>;
+  /** Export must distinguish a failed read from a legitimate empty file. */
+  readForExport(filename: string): Promise<string | Uint8Array>;
   save(filename: string, content: string): Promise<void>;
   create(filename: string): Promise<string>;
 }
@@ -51,6 +53,7 @@ function serverBackend(projectId: string): FileBackend {
       // empty document is the right answer either way.
       return readProjectFile(projectId, filename).catch(() => '');
     },
+    readForExport: filename => readProjectFile(projectId, filename),
     save(filename, content) {
       return writeProjectFile(projectId, filename, content);
     },
@@ -65,6 +68,7 @@ function localBackend(projectId: string): FileBackend {
   return {
     list: () => api.listTexFiles(projectId),
     read: (filename) => api.readTexFile(projectId, filename),
+    readForExport: filename => api.readTexBinaryFile(projectId, filename, true),
     save: (filename, content) => api.saveTexFile(projectId, filename, content),
     create: (filename) => api.createTexFile(projectId, filename),
   };

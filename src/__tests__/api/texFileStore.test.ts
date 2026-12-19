@@ -3,7 +3,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { webApi, StorageFullError } from '../../api/web';
 import {
-  ensureTexFilesMigrated, migrateTexFilesFromLocalStorage, resetTexFileStoreForTests, putTexFile,
+  ensureTexFilesMigrated, migrateTexFilesFromLocalStorage, resetTexFileStoreForTests,
+  putTexFile, isTexFileBinary,
 } from '../../lib/texFileStore';
 
 /**
@@ -59,11 +60,36 @@ describe('per-file IndexedDB storage (#109)', () => {
     expect((await webApi.listTexFiles('p1')).sort()).toEqual(['constructor', 'toString']);
   });
 
+  it('distinguishes an empty export entry from one deleted after listing', async () => {
+    await webApi.saveTexFile('p1', 'empty.tex', '');
+    expect(await webApi.readTexBinaryFile('p1', 'empty.tex', true)).toHaveLength(0);
+    await webApi.deleteTexFile('p1', 'empty.tex');
+    await expect(webApi.readTexBinaryFile('p1', 'empty.tex', true)).rejects.toThrow('empty.tex');
+  });
+
   it('createTexFile adds an empty file without touching the others', async () => {
     await webApi.saveTexFile('p1', 'main.tex', 'keep');
     await webApi.createTexFile('p1', 'new.tex');
     expect(await webApi.readTexFile('p1', 'new.tex')).toBe('');
     expect(await webApi.readTexFile('p1', 'main.tex')).toBe('keep');
+  });
+
+  it('stores and reads binary assets separately from text files and cleans up on deleteTexProject', async () => {
+    const project = await webApi.createTexProject('Paper');
+    const figBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 10, 20, 30]);
+    await webApi.saveTexBinaryFile(project.id, 'figures/fig1.png', figBytes);
+
+    expect(await webApi.listTexFiles(project.id)).toContain('figures/fig1.png');
+    expect(await isTexFileBinary(project.id, 'figures/fig1.png')).toBe(true);
+    expect(await isTexFileBinary(project.id, 'main.tex')).toBe(false);
+    expect(Array.from(await webApi.readTexBinaryFile(project.id, 'figures/fig1.png'))).toEqual(Array.from(figBytes));
+
+    const renamed = await webApi.renameTexProject(project.id, 'Thesis Draft');
+    expect(renamed.name).toBe('Thesis Draft');
+
+    await webApi.deleteTexProject(project.id);
+    expect((await webApi.listTexProjects()).some(p => p.id === project.id)).toBe(false);
+    expect(await webApi.listTexFiles(project.id)).toEqual([]);
   });
 });
 

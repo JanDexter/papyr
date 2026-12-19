@@ -19,6 +19,7 @@ export interface SecureShareDialogProps {
   projectName: string;
   /** Every file of the project, with the open one taken from the editor. */
   collectContents: () => Promise<Record<string, string>>;
+  beforeJoin?: () => Promise<void>;
   onJoined: (project: TexProject) => void;
   onClose: () => void;
 }
@@ -44,7 +45,7 @@ const roleText = (role: string) => (role === 'owner' ? 'Owner' : role === 'edito
  * those links has its access, and nothing can be revoked. Since #37 the UI
  * does not claim a control it does not have.
  */
-export function SecureShareDialog({ projectId, projectName, collectContents, onJoined, onClose }: SecureShareDialogProps) {
+export function SecureShareDialog({ projectId, projectName, collectContents, beforeJoin, onJoined, onClose }: SecureShareDialogProps) {
   const relayUrl = useSecureLinkStore(s => s.relayUrl);
   const setRelayUrl = useSecureLinkStore(s => s.setRelayUrl);
   const record = useSecureLinkStore(s => s.links[projectId]);
@@ -146,6 +147,7 @@ export function SecureShareDialog({ projectId, projectName, collectContents, onJ
     setError(null);
     setBusy(true);
     try {
+      await beforeJoin?.();
       const { project } = await joinSecureLink(joinInput);
       setJoinInput('');
       onJoined(project);
@@ -195,6 +197,7 @@ export function SecureShareDialog({ projectId, projectName, collectContents, onJ
         </header>
 
         <div className="share-body">
+          <p className="share-note">Secure links share text files only. Images, PDFs and fonts stay on this device. Export a ZIP to include them.</p>
           {unsupported && <div className="share-alert error" role="alert">{unsupported}</div>}
           {error && <div className="share-alert error" role="alert">{error}</div>}
           {sessionError && <div className="share-alert error" role="alert">{sessionError}</div>}

@@ -65,4 +65,51 @@ describe('LibraryView annotation toolbar (#96)', () => {
     await act(async () => { finishSave(); });
     expect(document.querySelector('.floating-toolbar')).toBeNull();
   });
+
+  it('allows editing document metadata inline in the library grid', async () => {
+    const updateDocumentMetadata = vi.fn(async (_id, patch) => ({
+      id: 'd1',
+      title: patch.title ?? 'Paper',
+      author: patch.author ?? 'Unknown',
+      year: patch.year ?? 2026,
+      filePath: '/a.pdf',
+      indexedAt: '2026-01-01',
+      contentHash: '',
+      blobSyncedAt: null,
+    }));
+    useAppStore.setState({
+      documents: [{
+        id: 'd1',
+        title: 'draft_v1',
+        author: 'Unknown',
+        year: 2026,
+        filePath: '/a.pdf',
+        indexedAt: '2026-01-01',
+        contentHash: '',
+        blobSyncedAt: null,
+      }],
+      activeDocument: null,
+      updateDocumentMetadata,
+    } as never);
+
+    render(<LibraryView />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit metadata' }));
+    const titleInput = screen.getByLabelText('Document title');
+    const authorInput = screen.getByLabelText('Document author');
+    const yearInput = screen.getByLabelText('Document year');
+
+    await userEvent.clear(titleInput);
+    await userEvent.type(titleInput, 'Attention Is All You Need');
+    await userEvent.clear(authorInput);
+    await userEvent.type(authorInput, 'Vaswani et al.');
+    await userEvent.clear(yearInput);
+    await userEvent.type(yearInput, '2017');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(updateDocumentMetadata).toHaveBeenCalledWith('d1', {
+      title: 'Attention Is All You Need',
+      author: 'Vaswani et al.',
+      year: 2017,
+    });
+  });
 });

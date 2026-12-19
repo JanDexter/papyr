@@ -11,14 +11,15 @@ import type {
   AiCompleteParams, Citation, CompileResult, Document, GoogleUser,
   Highlight, Note, ParsedMetadata, ProvenanceLink, Synthesis, TexProject,
 } from './types';
-import { localChatCompletion } from './localAi';
+import { localChatCompletion, localChatCompletionStream } from './localAi';
 import { HOSTED_SYNC_URL, NO_HOSTED_SERVICE } from '../lib/hostedService';
 import {
   base64ToBytes, bytesToBase64, deletePdfBlob, getPdfBlob, putPdfBlob, sha256Hex,
 } from '../lib/localBlobStore';
 import { StorageFullError } from '../lib/storageFull';
 import {
-  deleteTexFileRecord, ensureTexFilesMigrated, listTexFileNames, putTexFile, putTexFiles, readTexFileContent,
+  deleteTexFileRecord, deleteTexProjectFiles, ensureTexFilesMigrated, listTexFileNames,
+  putTexBinaryFile, putTexFile, putTexFiles, readTexFileBytes, readTexFileContent,
 } from '../lib/texFileStore';
 import {
   appendWorkspaceAnnotations, readWorkspaceList, readWorkspaceRecord, writeWorkspaceList, writeWorkspaceRecord,
@@ -330,6 +331,30 @@ export const webApi: PapyrApi = {
     return res.json();
   },
 
+  async updateDocumentMetadata(
+    id: string,
+    patch: { title?: string; author?: string; year?: number },
+  ): Promise<Document> {
+    const docs = await readWorkspaceList<Document>('documents');
+    const idx = docs.findIndex(d => d.id === id);
+    if (idx < 0) throw new Error(`Document "${id}" not found`);
+    const existing = docs[idx];
+    const nextTitle = patch.title?.trim();
+    const nextAuthor = patch.author?.trim();
+    const nextYear = typeof patch.year === 'number' && Number.isFinite(patch.year) && patch.year > 0
+      ? Math.trunc(patch.year)
+      : undefined;
+    const updated: Document = {
+      ...existing,
+      title: nextTitle ? nextTitle : existing.title,
+      author: nextAuthor ? nextAuthor : existing.author,
+      year: nextYear ?? existing.year,
+    };
+    docs[idx] = updated;
+    await writeWorkspaceList('documents', docs);
+    return updated;
+  },
+
   // ===== Highlights =====
   async listHighlights(docId?: string | null): Promise<Highlight[]> {
     const all = await readWorkspaceList<Highlight>('highlights');
@@ -417,17 +442,19 @@ export const webApi: PapyrApi = {
   },
 
   // ===== LaTeX =====
-  async createTexProject(name: string): Promise<TexProject> {
+  async createTexProject(name, imported): Promise<TexProject> {
     const project: TexProject = {
       id: uid(),
       name,
-      rootFile: 'main.tex',
-      bibFile: 'references.bib',
+      rootFile: imported?.rootFile ?? 'main.tex',
+      bibFile: imported?.bibFile ?? 'references.bib',
       createdAt: now(),
     };
     const all = await readWorkspaceList<TexProject>('texProjects');
     all.push(project);
     await writeWorkspaceList('texProjects', all);
+    // The importer supplies the complete file list, including its own root.
+    if (imported) return project;
     // Project files live in IndexedDB, one record per file (#109).
     const defaultContent = `\\documentclass{article}\n\\usepackage[hidelinks]{hyperref}\n\\begin{document}\n\\title{${name}}\n\\maketitle\n\nYour content here.\n\n\\end{document}\n`;
     await putTexFiles(project.id, { 'main.tex': defaultContent, 'references.bib': '' });
@@ -441,12 +468,44 @@ export const webApi: PapyrApi = {
     return readWorkspaceList<TexProject>('texProjects');
   },
 
+  async renameTexProject(projectId: string, name: string): Promise<TexProject> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Project name cannot be empty');
+    const all = await readWorkspaceList<TexProject>('texProjects');
+    const idx = all.findIndex(p => p.id === projectId);
+    if (idx < 0) throw new Error(`Project "${projectId}" not found`);
+    const updated: TexProject = { ...all[idx], name: trimmed };
+    all[idx] = updated;
+    await writeWorkspaceList('texProjects', all);
+    return updated;
+  },
+
+  async deleteTexProject(projectId: string): Promise<void> {
+    const all = (await readWorkspaceList<TexProject>('texProjects')).filter(p => p.id !== projectId);
+    await writeWorkspaceList('texProjects', all);
+    await deleteTexProjectFiles(projectId);
+    const links = (await readWorkspaceList<ProvenanceLink>('provenanceLinks')).filter(
+      l => l.texProjectId !== projectId,
+    );
+    await writeWorkspaceList('provenanceLinks', links);
+  },
+
   async readTexFile(projectId: string, filename: string): Promise<string> {
     return (await readTexFileContent(projectId, filename)) ?? '';
   },
 
   async saveTexFile(projectId: string, filename: string, content: string): Promise<void> {
     await putTexFile(projectId, filename, content);
+  },
+
+  async saveTexBinaryFile(projectId: string, filename: string, bytes: Uint8Array): Promise<void> {
+    await putTexBinaryFile(projectId, filename, bytes);
+  },
+
+  async readTexBinaryFile(projectId, filename, required = false): Promise<Uint8Array> {
+    const bytes = await readTexFileBytes(projectId, filename);
+    if (required && !bytes) throw new Error(`File missing from project: ${filename}`);
+    return bytes ?? new Uint8Array(0);
   },
 
   async listTexFiles(projectId: string): Promise<string[]> {
@@ -482,12 +541,16 @@ export const webApi: PapyrApi = {
       };
     }
 
-    // Gather project files from the FileBackend
+    // Gather project files from IndexedDB (including binary figures/assets)
     const fileList = await webApi.listTexFiles(projectId);
     const files = new Map<string, string | Uint8Array>();
     for (const filename of fileList) {
-      const content = await webApi.readTexFile(projectId, filename);
-      files.set(filename, content);
+      const bytes = await readTexFileBytes(projectId, filename);
+      if (bytes !== undefined) {
+        files.set(filename, bytes);
+      } else {
+        files.set(filename, await webApi.readTexFile(projectId, filename));
+      }
     }
 
     // Get the project configuration for the root file
@@ -566,6 +629,20 @@ export const webApi: PapyrApi = {
     return data.text ?? data.result ?? '';
   },
 
+  async aiCompleteStream(
+    params: AiCompleteParams,
+    onToken: (token: string) => void,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    if (params.mode === 'local') {
+      return localChatCompletionStream(params.endpoint, params.model ?? '', params.prompt, onToken, signal);
+    }
+    const text = await webApi.aiComplete(params);
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (text) onToken(text);
+    return text;
+  },
+
   // ===== Synthesis =====
   async getSynthesis(): Promise<Synthesis | null> {
     return readWorkspaceRecord<Synthesis>('synthesis');
@@ -583,11 +660,19 @@ export const webApi: PapyrApi = {
     // IndexedDB workspace records, and provenance links (#2).
     const texProjects = await readWorkspaceList<TexProject>('texProjects');
     const texFiles: Record<string, Record<string, string>> = {};
+    const texBinaryFiles: Record<string, Record<string, { encoding: 'base64'; data: string }>> = {};
     for (const proj of texProjects) {
       const names = await listTexFileNames(proj.id);
       const files: Record<string, string> = {};
       for (const name of names) {
-        files[name] = (await readTexFileContent(proj.id, name)) ?? '';
+        const content = await readTexFileContent(proj.id, name);
+        if (content !== undefined) {
+          files[name] = content;
+        } else {
+          const bytes = await readTexFileBytes(proj.id, name);
+          if (!bytes) throw new Error(`Project file disappeared during export: ${name}`);
+          (texBinaryFiles[proj.id] ??= {})[name] = { encoding: 'base64', data: bytesToBase64(bytes) };
+        }
       }
       texFiles[proj.id] = files;
     }
@@ -599,6 +684,7 @@ export const webApi: PapyrApi = {
       provenanceLinks: await readWorkspaceList('provenanceLinks'),
       texProjects,
       texFiles,
+      texBinaryFiles,
       synthesis: await readWorkspaceRecord('synthesis'),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

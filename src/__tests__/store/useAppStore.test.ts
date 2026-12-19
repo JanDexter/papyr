@@ -14,6 +14,8 @@ vi.mock('../../collab/workspaceApi', () => ({
 }));
 
 import { useAppStore } from '../../store/useAppStore';
+import * as projectSession from '../../p2p/projectSession';
+import { useSecureLinkStore } from '../../p2p/linkStore';
 import type { Document, Note, Citation, Highlight, TexProject, Synthesis } from '../../api/types';
 
 // Sample data
@@ -101,6 +103,48 @@ describe('useAppStore', () => {
       await useAppStore.getState().loadAll();
 
       expect(useAppStore.getState().isLoading).toBe(false);
+    });
+  });
+
+  describe('deleteTexProject', () => {
+    it('keeps the project and its link if deleting the files fails', async () => {
+      const link = { capability: 'e1.secret', relayUrl: 'https://relay.test', createdAt: '2024-01-01T00:00:00Z' };
+      useSecureLinkStore.getState().setLink(sampleTexProject.id, link);
+      useAppStore.setState({ texProjects: [sampleTexProject], activeTexProject: sampleTexProject });
+      __setMockResponse('delete_tex_project', () => { throw new Error('file in use'); });
+      await expect(useAppStore.getState().deleteTexProject(sampleTexProject.id)).rejects.toThrow('file in use');
+      expect(useSecureLinkStore.getState().links[sampleTexProject.id]).toEqual(link);
+      expect(useAppStore.getState().activeTexProject).toEqual(sampleTexProject);
+    });
+
+    it('drains and forgets only the deleted project secure session before deleting its files', async () => {
+      const otherProject = { ...sampleTexProject, id: 'tex-2', name: 'Other project' };
+      useAppStore.setState({ texProjects: [sampleTexProject, otherProject], activeTexProject: sampleTexProject });
+      const link = { capability: 'e1.secret', relayUrl: 'https://relay.test', createdAt: '2024-01-01T00:00:00Z' };
+      useSecureLinkStore.getState().setLink(sampleTexProject.id, link);
+      useSecureLinkStore.getState().setLink(otherProject.id, link);
+
+      let finishDrain!: () => void;
+      const drained = new Promise<void>(resolve => { finishDrain = resolve; });
+      const forget = vi.spyOn(projectSession, 'forgetSession').mockImplementation(async (id) => {
+        expect(id).toBe(sampleTexProject.id);
+        expect(useSecureLinkStore.getState().links[id]).toBeUndefined();
+        return drained;
+      });
+
+      const deletion = useAppStore.getState().deleteTexProject(sampleTexProject.id);
+      await Promise.resolve();
+      expect(forget).toHaveBeenCalledOnce();
+      expect(invoke).not.toHaveBeenCalledWith('delete_tex_project', { projectId: sampleTexProject.id });
+      expect(useSecureLinkStore.getState().links[otherProject.id]).toEqual(link);
+
+      finishDrain();
+      await deletion;
+
+      expect(invoke).toHaveBeenCalledWith('delete_tex_project', { projectId: sampleTexProject.id });
+      expect(useAppStore.getState().texProjects).toEqual([otherProject]);
+      expect(useAppStore.getState().activeTexProject).toEqual(otherProject);
+      forget.mockRestore();
     });
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { MIN_NOTES_FOR_SYNTHESIS, useAppStore } from '../store/useAppStore';
 import { matchesQuery } from '../lib/search';
@@ -11,10 +11,11 @@ interface Props { activeView: AppView; onNavigate?: (view: AppView) => void; }
 
 export function FocusSidebar({ activeView, onNavigate }: Props) {
   const {
-    citations, notes, documents, synthesis, texProjects,
+    citations, notes, documents, highlights, synthesis, texProjects,
     aiMode, rightTab, setRightTab, aiParamsFor, createNote,
     activeDocument, setActiveDocument, setActiveTexProject,
     activeGraphNodeId, setRightSidebarOpen, importPdf,
+    editorSelection, compileErrors, pendingAiPrompt, setPendingAiPrompt,
   } = useAppStore();
   const [aiInput, setAiInput] = useState('');
   const [contextText, setContextText] = useState('');
@@ -56,27 +57,111 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
       setSavingContext(false);
     }
   };
-  const [aiMessages, setAiMessages] = useState([
-    { role: 'assistant', text: 'Hello! I can help summarize highlights, expand notes, fix grammar, or discuss your research.' },
+  const [aiMessages, setAiMessages] = useState<Array<{ id: number; role: string; text: string }>>([
+    { id: 1, role: 'assistant', text: 'Hello! I can help summarize highlights, expand notes, fix grammar, or discuss your research.' },
   ]);
+  const nextMsgIdRef = useRef(2);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const queuedPromptsRef = useRef<string[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [includeHighlights, setIncludeHighlights] = useState(false);
+  const [includeSelection, setIncludeSelection] = useState(false);
+  const [includeErrors, setIncludeErrors] = useState(false);
 
-  const sendAi = async () => {
-    if (!aiInput.trim()) return;
-    const msg = aiInput.trim();
-    setAiMessages(m => [...m, { role: 'user', text: msg }]);
-    setAiInput('');
-    try {
-      const response = await api.aiComplete(aiParamsFor(msg));
-      setAiMessages(m => [...m, { role: 'assistant', text: response }]);
-    } catch (e) {
-      setAiMessages(m => [...m, {
-        role: 'assistant',
-        text: aiMode === 'local'
-          ? `[Local AI] Error: ${String(e)}`
-          : `[Cloud AI] Error: ${String(e)}`,
-      }]);
+  const buildContextualPrompt = useCallback((userMsg: string) => {
+    const blocks: string[] = [];
+    if (includeHighlights && highlights.length > 0) {
+      const relevant = (activeDocument
+        ? highlights.filter(h => h.docId === activeDocument.id)
+        : highlights
+      ).slice(0, 8);
+      if (relevant.length > 0) {
+        blocks.push(`[PDF Highlights]\n${relevant.map(h => `- (p.${h.page}) ${h.text}`).join('\n')}`);
+      }
     }
-  };
+    if (includeSelection && editorSelection.trim()) {
+      blocks.push(`[Selected LaTeX]\n\`\`\`latex\n${editorSelection}\n\`\`\``);
+    }
+    if (includeErrors && compileErrors.length > 0) {
+      blocks.push(`[Compile Errors]\n${compileErrors.map(e => `- [${e.type}] Line ${e.line}: ${e.message}`).join('\n')}`);
+    }
+    if (blocks.length === 0) return userMsg;
+    return `${blocks.join('\n\n')}\n\n${userMsg}`;
+  }, [activeDocument, compileErrors, editorSelection, highlights, includeErrors, includeHighlights, includeSelection]);
+
+  const stopAi = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsStreaming(false);
+  }, []);
+
+  const sendAi = useCallback(async (overridePrompt?: string) => {
+    const isOverride = typeof overridePrompt === 'string';
+    const displayMsg = (isOverride ? overridePrompt : aiInput).trim();
+    if (!displayMsg || abortControllerRef.current) return;
+
+    if (!isOverride) setAiInput('');
+    const promptToSend = isOverride ? displayMsg : buildContextualPrompt(displayMsg);
+    const userId = nextMsgIdRef.current++;
+    const botId = nextMsgIdRef.current++;
+    setAiMessages(m => [
+      ...m,
+      { id: userId, role: 'user', text: displayMsg },
+      { id: botId, role: 'assistant', text: '' },
+    ]);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsStreaming(true);
+
+    try {
+      const params = aiParamsFor(promptToSend);
+      if (typeof api.aiCompleteStream === 'function') {
+        const final = await api.aiCompleteStream(
+          params,
+          (token) => {
+            if (controller.signal.aborted) return;
+            setAiMessages(m => m.map(msg => msg.id === botId ? { ...msg, text: msg.text + token } : msg));
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setAiMessages(m => m.map(msg => (
+          msg.id === botId && !msg.text && final ? { ...msg, text: final } : msg
+        )));
+      } else {
+        const response = await api.aiComplete(params);
+        if (controller.signal.aborted) return;
+        setAiMessages(m => m.map(msg => msg.id === botId ? { ...msg, text: response } : msg));
+      }
+    } catch (e) {
+      const aborted = controller.signal.aborted || (e instanceof DOMException && e.name === 'AbortError');
+      if (!aborted) {
+        const errText = aiMode === 'local'
+          ? `[Local AI] Error: ${String(e)}`
+          : `[Cloud AI] Error: ${String(e)}`;
+        setAiMessages(m => m.map(msg => msg.id === botId ? { ...msg, text: errText } : msg));
+      }
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setIsStreaming(false);
+      }
+    }
+  }, [aiInput, aiMode, aiParamsFor, buildContextualPrompt]);
+
+  useEffect(() => {
+    if (rightTab === 'ai' && pendingAiPrompt) {
+      queuedPromptsRef.current.push(pendingAiPrompt);
+      setPendingAiPrompt(null);
+    }
+    if (rightTab === 'ai' && !isStreaming && !abortControllerRef.current) {
+      const prompt = queuedPromptsRef.current.shift();
+      if (prompt) void sendAi(prompt);
+    }
+  }, [pendingAiPrompt, rightTab, isStreaming, sendAi, setPendingAiPrompt]);
+
+  useEffect(() => () => { abortControllerRef.current?.abort(); }, []);
 
   // Dashboard: show Current Context + LaTeX Projects
   if (activeView === 'dashboard') {
@@ -425,9 +510,38 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', animation: 'blink 2s infinite', display: 'inline-block' }} />
               {aiMode === 'local' ? '🔒 100% Private' : '☁ Cloud Mode'}
             </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {[
+                { key: 'highlights', label: '@PDF highlights', active: includeHighlights, toggle: () => setIncludeHighlights(v => !v), disabled: highlights.length === 0 },
+                { key: 'selection', label: '@Selected LaTeX', active: includeSelection, toggle: () => setIncludeSelection(v => !v), disabled: !editorSelection.trim() },
+                { key: 'errors', label: '@Compile errors', active: includeErrors, toggle: () => setIncludeErrors(v => !v), disabled: compileErrors.length === 0 },
+              ].map(chip => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={chip.active}
+                  disabled={chip.disabled}
+                  onClick={chip.toggle}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: 'var(--r-full)',
+                    border: 'var(--ghost-border)',
+                    fontFamily: 'var(--font-label)',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    cursor: chip.disabled ? 'not-allowed' : 'pointer',
+                    opacity: chip.disabled ? 0.45 : 1,
+                    background: chip.active ? 'var(--primary-fixed)' : 'var(--surface-container-lowest)',
+                    color: chip.active ? 'var(--on-primary-fixed)' : 'var(--on-surface-variant)',
+                  }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
             <div style={{ flex: 1, overflowY: 'auto', marginBottom: 8 }}>
-              {aiMessages.map((m, i) => (
-                <div key={i} className={`ai-message-bubble ${m.role}`}>{m.text}</div>
+              {aiMessages.map((m) => (
+                <div key={m.id} className={`ai-message-bubble ${m.role}`}>{m.text || (isStreaming && m.role === 'assistant' ? 'Thinking…' : '')}</div>
               ))}
             </div>
             <div className="ai-input-row" style={{ padding: 0 }}>
@@ -436,10 +550,14 @@ export function FocusSidebar({ activeView, onNavigate }: Props) {
                 value={aiInput}
                 onChange={e => setAiInput(e.target.value)}
                 placeholder="Ask AI to summarize, expand, or paraphrase…"
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi(); } }}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendAi(); } }}
               />
-              <div className="ai-send-row">
-                <button className="ai-send-btn" onClick={sendAi}>Send</button>
+              <div className="ai-send-row" style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                {isStreaming ? (
+                  <button type="button" className="ai-send-btn" onClick={stopAi}>Stop</button>
+                ) : (
+                  <button type="button" className="ai-send-btn" onClick={() => void sendAi()}>Send</button>
+                )}
               </div>
             </div>
           </div>

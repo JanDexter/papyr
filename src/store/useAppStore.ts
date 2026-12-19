@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { api } from '../api';
+import type { ParsedZipProject } from '../lib/projectZip';
 import type { AiCompleteParams, AIProvider, Citation, CompileError, Document, GoogleUser, Highlight, Note, ProvenanceLink, Synthesis, TexProject } from '../api';
 import {
   authToken,
@@ -17,6 +18,8 @@ import type { SyncStatus } from '../collab/SyncClient';
 import { WorkspaceSyncClient } from '../collab/WorkspaceSyncClient';
 import { HOSTED_SYNC_URL } from '../lib/hostedService';
 import { draftCitationForHighlight, sameCitationPassage } from '../lib/citationSource';
+import { forgetSession } from '../p2p/projectSession';
+import { useSecureLinkStore } from '../p2p/linkStore';
 
 type CitationSelection = Omit<Highlight, 'id' | 'createdAt' | 'docId' | 'color'>;
 
@@ -55,9 +58,11 @@ interface AppState {
    * where the other providers use their own endpoint and API key. */
   aiParamsFor: (prompt: string) => AiCompleteParams;
 
-  // Right tab & Knowledge Graph selection
+  // Right tab & Knowledge Graph selection & AI context
   rightTab: string; setRightTab: (t: string) => void;
   activeGraphNodeId: string | null; setActiveGraphNodeId: (id: string | null) => void;
+  editorSelection: string; setEditorSelection: (sel: string) => void;
+  pendingAiPrompt: string | null; setPendingAiPrompt: (prompt: string | null) => void;
 
   // Global search (top nav) — filters library, notes and citations
   searchQuery: string; setSearchQuery: (q: string) => void;
@@ -73,6 +78,7 @@ interface AppState {
   deleteDocument: (id: string) => Promise<void>;
   uploadDocumentBlob: (id: string) => Promise<void>;
   parseDocumentMetadata: (id: string) => Promise<void>;
+  updateDocumentMetadata: (id: string, patch: { title?: string; author?: string; year?: number }) => Promise<Document>;
 
   // Highlights
   highlights: Highlight[];
@@ -104,7 +110,9 @@ interface AppState {
   compileErrors: CompileError[]; isCompiling: boolean;
   rawCompileLog: string;
   setRawCompileLog: (log: string) => void;
-  createTexProject: (name: string) => Promise<TexProject>;
+  createTexProject: (name: string, imported?: ParsedZipProject) => Promise<TexProject>;
+  renameTexProject: (projectId: string, name: string) => Promise<TexProject>;
+  deleteTexProject: (projectId: string) => Promise<void>;
   setActiveTexProject: (p: TexProject | null) => void;
   setEditorContent: (c: string) => void; setCompiledContentText: (c: string) => void;
   setCompiledPdfPath: (p: string | null) => void;
@@ -317,6 +325,10 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   setRightTab: (rightTab) => set({ rightTab }),
   activeGraphNodeId: null,
   setActiveGraphNodeId: (activeGraphNodeId) => set({ activeGraphNodeId }),
+  editorSelection: '',
+  setEditorSelection: (editorSelection) => set({ editorSelection }),
+  pendingAiPrompt: null,
+  setPendingAiPrompt: (pendingAiPrompt) => set({ pendingAiPrompt }),
 
   searchQuery: '',
   setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -394,6 +406,14 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
         year: parsed.year ?? d.year,
       } : d),
     }));
+  },
+  updateDocumentMetadata: async (id, patch) => {
+    const updated = await api.updateDocumentMetadata(id, patch);
+    set(s => ({
+      documents: s.documents.map(d => d.id === id ? updated : d),
+      activeDocument: s.activeDocument?.id === id ? updated : s.activeDocument,
+    }));
+    return updated;
   },
 
   highlights: [],
@@ -475,10 +495,60 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   compileErrors: [],
   rawCompileLog: '',
   isCompiling: false,
-  createTexProject: async (name) => {
-    const project = await api.createTexProject(name);
+  createTexProject: async (name, imported) => {
+    const project = await api.createTexProject(name, imported && {
+      rootFile: imported.rootFile, bibFile: imported.bibFile,
+    });
+    // Publish to the switcher only after all imported files have been saved.
+    if (imported) {
+      try {
+        for (const file of imported.files) {
+          if (file.binary && file.bytes) {
+            await api.saveTexBinaryFile(project.id, file.path, file.bytes);
+          } else if (file.text !== undefined) {
+            await api.saveTexFile(project.id, file.path, file.text);
+          } else {
+            throw new Error(`Missing file contents for ${file.path}`);
+          }
+        }
+      } catch (error) {
+        try {
+          await api.deleteTexProject(project.id);
+        } catch (cleanupError) {
+          throw new Error(`${error}. Could not remove incomplete project "${name}": ${cleanupError}`);
+        }
+        throw error;
+      }
+    }
     set(s => ({ texProjects: [...s.texProjects, project] }));
     return project;
+  },
+  renameTexProject: async (projectId, name) => {
+    const updated = await api.renameTexProject(projectId, name);
+    set(s => ({
+      texProjects: s.texProjects.map(p => p.id === projectId ? updated : p),
+      activeTexProject: s.activeTexProject?.id === projectId ? updated : s.activeTexProject,
+    }));
+    return updated;
+  },
+  deleteTexProject: async (projectId) => {
+    // Remove the capability first so a newly mounted secure-link consumer
+    // cannot recreate the session while its doc is being drained.
+    const links = useSecureLinkStore.getState();
+    const record = links.links[projectId];
+    if (record) links.removeLink(projectId);
+    try {
+      await forgetSession(projectId);
+      await api.deleteTexProject(projectId);
+    } catch (error) {
+      if (record && !useSecureLinkStore.getState().links[projectId]) links.setLink(projectId, record);
+      throw error;
+    }
+    set(s => {
+      const remaining = s.texProjects.filter(p => p.id !== projectId);
+      const nextActive = s.activeTexProject?.id === projectId ? (remaining[0] ?? null) : s.activeTexProject;
+      return { texProjects: remaining, activeTexProject: nextActive };
+    });
   },
   setActiveTexProject: (activeTexProject) => set({ activeTexProject }),
   setEditorContent: (editorContent) => set({ editorContent }),

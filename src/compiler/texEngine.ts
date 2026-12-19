@@ -165,6 +165,15 @@ export async function compileWithEngine(
   }
   const needsBib = texSources.some(hasBibliographyCommands);
 
+  // SwiftLaTeX looks for the PDF beside the input, but pdfTeX writes it
+  // in the working directory. Give nested roots a top-level engine alias.
+  let mainFile = request.rootFile;
+  if (mainFile.includes('/')) {
+    mainFile = mainFile.slice(mainFile.lastIndexOf('/') + 1);
+    while (all.has(mainFile)) mainFile = 'papyr-' + mainFile;
+    all.set(mainFile, all.get(request.rootFile)!);
+  }
+
   const encoder = new TextEncoder();
   const files = [...all.entries()].map(([path, content]) => ({
     path,
@@ -174,7 +183,7 @@ export async function compileWithEngine(
   onProgress?.('Writing the project into the engine…');
   const written = await engine.call({ cmd: 'papyr:project', clean: options.clean, files });
   if (written.result !== 'ok') return failure(written.error || 'The project could not be written into the engine.');
-  await engine.call({ cmd: 'setmainfile', url: request.rootFile });
+  await engine.call({ cmd: 'setmainfile', url: mainFile });
 
   let pdf: Uint8Array | null = null;
   let lastLog = '';
@@ -194,7 +203,7 @@ export async function compileWithEngine(
     if (!wantsBibPass && !RERUN.test(lastLog)) break;
   }
 
-  const stem = request.rootFile.replace(/\.tex$/, '');
+  const stem = mainFile.replace(/\.tex$/i, '');
   const read = await engine.call({
     cmd: 'papyr:readfiles',
     paths: [...AUX_EXTENSIONS, ...SYNCTEX_EXTENSIONS].map((e) => stem + e),

@@ -26,6 +26,10 @@ export interface PapyrApi {
   uploadDocumentBlob(id: string, serverUrl: string, token: string): Promise<string>;
   downloadDocumentBlob(hash: string, serverUrl: string, token: string): Promise<string>;
   parseDocumentMetadata(id: string, serverUrl: string, token: string): Promise<ParsedMetadata>;
+  updateDocumentMetadata(
+    id: string,
+    patch: { title?: string; author?: string; year?: number },
+  ): Promise<Document>;
 
   // Highlights
   listHighlights(docId?: string | null): Promise<Highlight[]>;
@@ -50,10 +54,14 @@ export interface PapyrApi {
   exportBibtex(): Promise<string>;
 
   // LaTeX
-  createTexProject(name: string): Promise<TexProject>;
+  createTexProject(name: string, imported?: Pick<TexProject, 'rootFile' | 'bibFile'>): Promise<TexProject>;
   listTexProjects(): Promise<TexProject[]>;
+  renameTexProject(projectId: string, name: string): Promise<TexProject>;
+  deleteTexProject(projectId: string): Promise<void>;
   readTexFile(projectId: string, filename: string): Promise<string>;
   saveTexFile(projectId: string, filename: string, content: string): Promise<void>;
+  saveTexBinaryFile(projectId: string, filename: string, bytes: Uint8Array): Promise<void>;
+  readTexBinaryFile(projectId: string, filename: string, required?: boolean): Promise<Uint8Array>;
   listTexFiles(projectId: string): Promise<string[]>;
   createTexFile(projectId: string, filename: string): Promise<string>;
   deleteTexFile(projectId: string, filename: string): Promise<void>;
@@ -79,6 +87,11 @@ export interface PapyrApi {
 
   // AI
   aiComplete(params: AiCompleteParams): Promise<string>;
+  aiCompleteStream?(
+    params: AiCompleteParams,
+    onToken: (token: string) => void,
+    signal?: AbortSignal,
+  ): Promise<string>;
 
   // Synthesis
   getSynthesis(): Promise<Synthesis | null>;

@@ -187,6 +187,40 @@ describe('hostile room contents (#101)', () => {
     expect(isSafeFilename('Figure 1.png')).toBe(true);
   });
 
+  it('excludes binary assets from new shares and from older rooms that registered them as text', async () => {
+    const { edit } = await records();
+    const { session, written } = await open('assets', edit);
+    await session.whenSynced();
+    session.seed('P', { 'main.tex': 'paper', 'images/plot.PNG': '' });
+    expect(session.hasFile('images/plot.PNG')).toBe(false);
+    session.files.set('images/plot.PNG', true);
+    session.text('images/plot.PNG').insert(0, 'stale text');
+    expect(session.fileNames()).toEqual(['main.tex']);
+    await session.mirrorNow();
+    expect(written.has('images/plot.PNG')).toBe(false);
+    expect(written.get('main.tex')).toBe('paper');
+  });
+
+  it('waits for an in-flight mirror before closing a deleted project', async () => {
+    const { edit } = await records();
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    let writes = 0;
+    opened.push('draining');
+    const session = await acquireSession('draining', edit, async () => {
+      if (++writes === 1) await blocked;
+    });
+    await session.whenSynced();
+    session.seed('P', { 'main.tex': 'first' });
+    const pending = session.mirrorNow();
+    await waitFor(() => writes === 1);
+    const queued = session.mirrorNow();
+    const closing = forgetSession('draining');
+    release();
+    await Promise.all([pending, queued, closing]);
+    expect(writes).toBe(1);
+  });
+
   it('keeps the first of two names that differ only in case', async () => {
     const { edit } = await records();
     const a = await open('case-a', edit);
