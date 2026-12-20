@@ -6,6 +6,13 @@ import { fetchArchive } from './fetch-archive.mjs';
 const mirrors = ['https://a.test/pkg', 'https://b.test/pkg'];
 const digest = createHash('sha256').update('good').digest('hex');
 
+it('requires a verified checksum even while regenerating the lock', async () => {
+  const sha512 = createHash('sha512').update('good').digest('hex');
+  const request = async () => new Response('good');
+  await expect(fetchArchive(mirrors, sha512, 'pkg', request)).resolves.toEqual(Buffer.from('good'));
+  await expect(fetchArchive(mirrors, null, 'pkg', request)).rejects.toThrow('invalid archive checksum');
+});
+
 it('tries a second mirror before backing off and retries only transient failures', async () => {
   const request = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed'))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))

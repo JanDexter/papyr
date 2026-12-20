@@ -39,7 +39,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { patchEngine } from './texlive/patch-engine.mjs';
-import { fetchArchive } from './texlive/fetch-archive.mjs';
+import { archiveDigest, fetchArchive } from './texlive/fetch-archive.mjs';
 import { startNodeEngine } from './texlive/node-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,11 +160,12 @@ const GENERATED_FILES = [
 function sha256(buf) { return createHash('sha256').update(buf).digest('hex'); }
 
 async function download(relOrUrl, expected, name) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(name)) throw new Error('Invalid archive name');
   fs.mkdirSync(cacheDir, { recursive: true });
   const file = path.join(cacheDir, name);
   try {
     const buf = fs.readFileSync(file);
-    if (!expected || sha256(buf) === expected) return buf;
+    if (archiveDigest(buf, expected) === expected) return buf;
     fs.rmSync(file, { force: true });
   } catch (e) {
     if (e?.code !== 'ENOENT') throw e;
@@ -250,9 +251,7 @@ async function updateLock() {
   const hyphenation = [];
   for (const n of order.sort()) {
     const p = db.get(n);
-    const buf = await download(`archive/${n}.tar.xz`, null, `${n}.tar.xz`);
-    const got512 = createHash('sha512').update(buf).digest('hex');
-    if (got512 !== p.sha512) throw new Error(`${n}: does not match the TeX Live database checksum`);
+    const buf = await download(`archive/${n}.tar.xz`, p.sha512, `${n}.tar.xz`);
     packages[n] = { sha256: sha256(buf), license: p.license || 'see TeX Live' };
     for (const e of p.execute) {
       const m = e.match(/^add(Mixed)?Map\s+(\S+)/);
@@ -360,7 +359,11 @@ async function build() {
   fs.mkdirSync(work, { recursive: true });
 
   // 1. The engine, patched.
-  const zip = await download(lock.engine.url, lock.engine.sha256, 'swiftlatex-v20022022.zip');
+  if (lock.engine.url !== ENGINE.url || lock.engine.sha256 !== ENGINE.sha256
+      || lock.engine.source.url !== ENGINE.source.url || lock.engine.source.sha256 !== ENGINE.source.sha256) {
+    throw new Error('Engine metadata differs from the pinned release. Regenerate the TeX Live lock.');
+  }
+  const zip = await download(ENGINE.url, ENGINE.sha256, 'swiftlatex-v20022022.zip');
   const engine = unzip(zip, lock.engine.files);
   const stage = path.join(work, 'out');
   fs.mkdirSync(path.join(stage, 'engine'), { recursive: true });
@@ -517,10 +520,10 @@ async function build() {
 async function writeSource(dir) {
   const lock = JSON.parse(fs.readFileSync(LOCK, 'utf8'));
   fs.mkdirSync(dir, { recursive: true });
-  const src = await download(lock.engine.source.url, lock.engine.source.sha256, 'swiftlatex-v20022022-source.tar.gz');
+  const src = await download(ENGINE.source.url, ENGINE.source.sha256, 'swiftlatex-v20022022-source.tar.gz');
   fs.writeFileSync(path.join(dir, 'swiftlatex-v20022022-source.tar.gz'), src);
 
-  const zip = await download(lock.engine.url, lock.engine.sha256, 'swiftlatex-v20022022.zip');
+  const zip = await download(ENGINE.url, ENGINE.sha256, 'swiftlatex-v20022022.zip');
   const upstream = unzip(zip, lock.engine.files)['swiftlatexpdftex.js'].toString('utf8');
   const work = path.join(cacheDir, 'patch-archive');
   fs.rmSync(work, { recursive: true, force: true });
