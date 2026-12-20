@@ -2,6 +2,14 @@
 
 All notable changes to Papyr. Versions follow [semantic versioning](https://semver.org); a `-beta` version may still change in incompatible ways.
 
+## 0.2.1
+
+- Import and export LaTeX project ZIPs with nested files, bibliographies and binary assets. Navigate sections from the document outline and use completions while writing.
+- Switching projects now saves pending edits first. Compiling while previewing a figure preserves its original bytes. Workspace exports include nested files and binary assets.
+- Secure links share text files only. Export a project ZIP to include figures, PDFs and fonts. Deleting a local project also clears its secure link and cached session.
+- Edit PDF metadata in the library. Desktop metadata changes are saved together so a failed update leaves the previous values intact.
+- Stream responses from compatible local AI servers. Explain requests wait for the current response, and cancelling a request no longer interrupts the next one.
+
 ## 0.2.0 (2026-12-05)
 
 First stable public Open Core release (`AGPL-3.0-only`).
