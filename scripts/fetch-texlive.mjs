@@ -39,6 +39,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { patchEngine } from './texlive/patch-engine.mjs';
+import { fetchArchive } from './texlive/fetch-archive.mjs';
 import { startNodeEngine } from './texlive/node-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -169,25 +170,11 @@ async function download(relOrUrl, expected, name) {
     if (e?.code !== 'ENOENT') throw e;
   }
   const urls = /^https:/.test(relOrUrl) ? [relOrUrl] : MIRRORS.map((m) => m + relOrUrl);
-  let lastErr;
-  for (const url of urls) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
-      const got = sha256(buf);
-      if (expected && got !== expected) {
-        throw new Error(`checksum mismatch for ${name}: expected ${expected}, got ${got}`);
-      }
-      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmp, buf);
-      fs.renameSync(tmp, file);
-      return buf;
-    } catch (e) {
-      lastErr = new Error(`${url}: ${e.message}`);
-    }
-  }
-  throw lastErr;
+  const buf = await fetchArchive(urls, expected, name);
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, file);
+  return buf;
 }
 
 // Minimal ZIP reader: the engine release is a zip, and Node has inflate
