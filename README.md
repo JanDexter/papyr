@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/beta-0.2.1--beta.1-blue?style=flat-square" alt="0.2.1 beta 1">
+  <img src="https://img.shields.io/badge/beta-0.2.1--beta.2-blue?style=flat-square" alt="0.2.1 beta 2">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="AGPL-3.0">
   <img src="https://img.shields.io/badge/self--hosted-Docker%20%7C%20amd64%20%7C%20arm64-2496ed?style=flat-square&logo=docker" alt="Docker, amd64 and arm64">
 </p>
@@ -30,13 +30,15 @@
 
 ## Download Papyr
 
-Try Papyr 0.2.1 Beta 1 with the installers below. [Setup guide](https://papyr.jandexter.me)
+Try Papyr 0.2.1 Beta 2 with the installers below. [Setup guide](https://papyr.jandexter.me)
 
 | Windows x64 | macOS (Intel and Apple silicon) | Linux x64 |
 |---|---|---|
-| [Download beta installer](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_x64-setup.exe) | [Download beta DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_universal.dmg) | [Beta AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_amd64.AppImage) · [Beta DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.1/Papyr_0.2.1-beta.1_amd64.deb) |
+| [Download beta installer](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.2/Papyr_0.2.1-beta.2_x64-setup.exe) | [Download beta DMG](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.2/Papyr_0.2.1-beta.2_universal.dmg) | [Beta AppImage](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.2/Papyr_0.2.1-beta.2_amd64.AppImage) · [Beta DEB](https://github.com/JanDexter/papyr/releases/download/v0.2.1-beta.2/Papyr_0.2.1-beta.2_amd64.deb) |
 
 **First run:** Windows and macOS may show an unsigned-app warning. See the [desktop install notes](#desktop-releases).
+
+[Report a Beta 2 issue](https://github.com/JanDexter/papyr/issues/new?title=%5BBeta%202%5D%20). Include your operating system, the steps you took, and what happened. Remove private document text and secure links from screenshots and logs.
 
 **The beta includes pdfLaTeX and BibTeX for offline compilation.** In **Settings → Compiler**, **Automatic** uses an installed `pdflatex` if available and falls back to the bundled compiler. **Bundled** always uses the included TeX Live packages. [Compiler and supported packages](docs/browser-latex.md)
 
