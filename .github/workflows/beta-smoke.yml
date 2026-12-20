@@ -1,0 +1,96 @@
+name: Beta 2 installer checks
+on:
+  push:
+    branches: [test/beta-2-installers]
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - name: Fetch and verify published installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) patterns=('*.exe') ;;
+            macOS) patterns=('*.dmg') ;;
+            Linux) patterns=('*.deb' '*.AppImage') ;;
+          esac
+          for pattern in "${patterns[@]}"; do
+            gh release download v0.2.1-beta.2 -R "$GITHUB_REPOSITORY" -p "$pattern"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.2.1-beta.2" > release.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          for item in json.load(open('release.json'))['assets']:
+              file = pathlib.Path(item['name'])
+              if file.exists():
+                  assert 'sha256:' + hashlib.sha256(file.read_bytes()).hexdigest() == item['digest']
+                  print('Verified', file)
+          PY
+      - name: Install and start Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Filter '*setup.exe'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S', '/D=C:\PapyrTest' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed $($install.ExitCode)" }
+          $exe = Get-ChildItem C:\PapyrTest -Filter '*.exe' | Where-Object Name -NotMatch 'uninstall' | Select-Object -First 1
+          $app = Start-Process -FilePath $exe.FullName -PassThru
+          Start-Sleep -Seconds 12
+          $app.Refresh()
+          if ($app.HasExited -or !$app.MainWindowHandle -or !$app.Responding) { throw 'No responsive Papyr window' }
+          Write-Output $app.MainWindowTitle
+          $app.CloseMainWindow()
+      - name: Install and start macOS application
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach *.dmg -nobrowse -mountpoint /Volumes/PapyrTest
+          ditto /Volumes/PapyrTest/Papyr.app /Applications/Papyr.app
+          hdiutil detach /Volumes/PapyrTest
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/Papyr.app/Contents/Info.plist)
+          lipo -verify_arch x86_64 arm64 "/Applications/Papyr.app/Contents/MacOS/$binary"
+          open /Applications/Papyr.app
+          sleep 12
+          pgrep -f "/Applications/Papyr.app/Contents/MacOS/$binary"
+      - name: Install DEB and start both Linux builds
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./*.deb xvfb xauth libfuse2
+          binary=$(dpkg-deb -c ./*.deb | awk '/\.\/usr\/bin\/[^/]+$/ {print substr($NF,2); exit}')
+          test -x "$binary"
+          chmod +x ./*.AppImage
+          for app in "$binary" ./*.AppImage; do
+            echo "Starting $app"
+            APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a bash -ec '"$1" & pid=$!; sleep 12; kill -0 "$pid"; kill "$pid"' _ "$app"
+          done
+  ollama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Stream a live completion through Papyr
+        run: |
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama
+          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:11434/api/version
+          docker exec ollama ollama pull smollm2:135m > /tmp/pull.log 2>&1 || { tail -c 500 /tmp/pull.log; exit 1; }
+          node --experimental-strip-types --input-type=module <<'JS'
+          import {localChatCompletionStream} from './src/api/localAi.ts';
+          const tokens = [];
+          const response = await localChatCompletionStream('http://127.0.0.1:11434', 'smollm2:135m', 'Say hello in one short sentence.', t => tokens.push(t), AbortSignal.timeout(90000));
+          if (!response.trim() || tokens.join('') !== response) throw Error('Invalid streamed response');
+          console.log('Verified response with', tokens.length, 'chunks');
+          JS
