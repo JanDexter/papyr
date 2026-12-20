@@ -27,7 +27,7 @@ def launch():
     time.sleep(7)
     run('xdotool','search','--onlyvisible','--name','Papyr','windowsize','100%','100%')
     time.sleep(2)
-    word(scan(),'editor latex')
+    word(scan(),'editor')
     time.sleep(5)
     return app
 
@@ -49,7 +49,7 @@ run('xdotool','key','ctrl+Home')
 run('xdotool','type','--delay','40','% PapyrBetaRecovery')
 run('xdotool','key','Return')
 time.sleep(1)
-word(scan(),'dashboard')
+click(85,112)
 time.sleep(2)
 files=list((pathlib.Path.home()/'.local/share/com.papyr.app/tex').glob('*/main.tex'))
 assert len(files)==1 and 'PapyrBetaRecovery' in files[0].read_text()
